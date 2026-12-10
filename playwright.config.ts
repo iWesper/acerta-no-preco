@@ -17,9 +17,9 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    // The prizes and the wheel are drawn with WebGL. With no GPU, WebGL runs on Chromium's software
-    // renderer (SwiftShader) and the page is composited on the CPU, which is much faster on CI runners.
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing'] },
+    // The prizes and the wheel are drawn with WebGL; headless Chromium needs its software renderer.
+    // (Compositing on the CPU instead, as the bingo does, crashed the phone run on CI runners.)
+    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } } },
