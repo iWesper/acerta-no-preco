@@ -1,0 +1,51 @@
+name: Bug report · Relatório de erro
+description: Something doesn't work as it should. · Algo não funciona como devia.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time! You can write in English or Portuguese. · Obrigado! Podes escrever em português ou inglês.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? · O que aconteceu?
+      description: And what did you expect instead? · E o que esperavas que acontecesse?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce · Passos para reproduzir
+      placeholder: |
+        1. Start a game · Começar um jogo
+        2. …
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where were you running it? · Onde estavas a usar?
+      options:
+        - The live site · O site online
+        - My own copy (pnpm dev / build) · A minha cópia
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version · Versão
+      description: Shown on the title screen, e.g. v1.0.0. · Aparece no ecrã inicial.
+      placeholder: v1.0.0
+  - type: input
+    id: device
+    attributes:
+      label: Browser and device · Browser e dispositivo
+      placeholder: Chrome 131 on a Windows laptop, projector at 1280×720
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: Screenshots or video · Capturas ou vídeo
+      description: Drag files here. Leave out people's names if they're on screen. · Arrasta ficheiros para aqui.

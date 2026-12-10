@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Um concurso de adivinhar preços para projetar em palco: rondas, a roda e a Montra Final." />
+    <meta name="theme-color" content="#0b2a8c" />
+    <link rel="icon" href="./favicon.ico" sizes="32x32" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <title>Acerta no Preço!</title>
+  </head>
+  <body>
+    <div id="beams"></div>
+    <div id="rays"></div>
+    <canvas id="stage"></canvas>
+    <div id="bulbs"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i></div>
+    <div id="ui"></div>
+    <div id="entry-wrap">
+      <label id="entry-label" for="entry"></label>
+      <input id="entry" autocomplete="off" spellcheck="false" />
+      <button class="btn" data-action="submit" tabindex="-1">OK<kbd>Enter</kbd></button>
+    </div>
+    <div id="curtain"><i class="cl"></i><i class="cr"></i><b></b></div>
+    <canvas id="confetti"></canvas>
+    <div id="tools"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

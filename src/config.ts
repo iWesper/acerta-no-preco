@@ -1,0 +1,64 @@
+import type { WheelRule } from './game';
+
+export type PrizeModel = 'balloon' | 'stand' | 'platter' | 'wine' | 'gift';
+
+export interface Prize {
+  name: string;
+  /** Real price in euros. Never shown on screen until the reveal. */
+  price: number;
+  /** The 3D model on the pedestal. Use 'gift' (a wrapped box) for anything else. */
+  model: PrizeModel;
+}
+
+export interface GameConfig {
+  /** First line under the title, e.g. the parish or group. Empty to hide it. */
+  edition: string;
+  /** Second line under the title, e.g. the event. Empty to hide it. */
+  occasion: string;
+  /** Big line on the end screen. Empty to hide it. */
+  farewell: string;
+  /**
+   * Optional logo for the title screen: a file inside public/, e.g.
+   * 'branding/logo.png'. A logo in public/local/ (see its README) wins over
+   * this one. Leave both empty to use the built-in lettering.
+   */
+  logoImage: string;
+  /** Make the logo's white background transparent when it is loaded. */
+  logoCutout: boolean;
+  /** Show the credit line ("Criado por Luís Costa · RH+ …") on the title and end screens. */
+  showCredit: boolean;
+  /** People called from the crowd for each prize before the final. */
+  contestantsPerRound: number;
+  /**
+   * Who spins the wheel after the rounds:
+   *  - 'runnerUp': the second-best bidder of each round (nobody can win twice)
+   *  - 'losers':   everyone who did not win their round
+   *  - 'everyone': all contestants, winners included
+   */
+  wheelEntrants: WheelRule;
+  /**
+   * One round per prize, in this order. The last one is the Montra Final,
+   * played by the two best of the wheel.
+   */
+  prizes: Prize[];
+}
+
+// Edit this for your event. To replay the original RH+ Magusto, swap it for
+// the preset: `import { MAGUSTO_2026 } from './presets/magusto-2026'` and
+// `export const CONFIG = MAGUSTO_2026;`.
+export const CONFIG: GameConfig = {
+  edition: 'Edição Especial',
+  occasion: 'Festa da Comunidade',
+  farewell: 'Obrigado e boa festa!',
+  logoImage: '',
+  logoCutout: true,
+  showCredit: true,
+  contestantsPerRound: 3,
+  wheelEntrants: 'runnerUp',
+  prizes: [
+    { name: 'Balão de Natal', price: 12.49, model: 'balloon' },
+    { name: 'Suporte para Jogos', price: 24.9, model: 'stand' },
+    { name: 'Travessa de Porcelana', price: 8.75, model: 'platter' },
+    { name: 'Vinho Tinto Reserva', price: 15.99, model: 'wine' },
+  ],
+};

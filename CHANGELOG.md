@@ -1,0 +1,28 @@
+# Changelog
+
+Everything that changes in Acerta no Preço!, written for the people who run it.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html): see [what each number means](CONTRIBUTING.md#what-the-version-number-means).
+
+## [Unreleased]
+
+## [1.0.0] - 2026-12-10
+
+### Added
+
+- A price-guessing game show for the stage: three rounds where contestants bid on a prize, and the closest bid without going over wins it. If everyone goes over, they bid again.
+- **The wheel**: each round's runner-up spins, up to twice, for a place in the final. Ties are broken with an extra spin.
+- **Montra Final**: the two best on the wheel play for the last prize, and the best chooses to bid first or second.
+- 3D prizes, a curtain reveal, a spotlight and confetti, all drawn in the browser.
+- Sound cues, synthesised by default. Drop your own audio files in `public/local/sfx/` to replace any of them.
+- Event setup in `src/config.ts` (event name, prizes, prices, who spins the wheel), with the first night's setup kept as a preset.
+- Your own logo in `public/local/`, which git never commits.
+- Every on-screen word in `src/strings.ts`, ready to reword or translate.
+- Runs from the keyboard alone, with an on-screen button for every step. Undo goes back one step at a time.
+- The game is saved in the browser, so a reload mid-show picks up where it stopped.
+- A phone layout for when the screen is held upright.
+- Respects reduced motion.
+- A credit line on the title and end screens, which `showCredit` turns off.
+- The version number on the title screen, and a favicon.
+
+[Unreleased]: https://github.com/iWesper/acerta-no-preco/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/iWesper/acerta-no-preco/releases/tag/v1.0.0

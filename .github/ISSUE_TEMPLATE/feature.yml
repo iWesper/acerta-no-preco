@@ -1,0 +1,27 @@
+name: Feature request · Pedido de funcionalidade
+description: An idea to make the game better for your event. · Uma ideia para melhorar o jogo.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What's missing at your event? · O que falta no teu evento?
+      description: Describe the situation, not the solution yet. · Descreve a situação, ainda não a solução.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea · A tua ideia
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you tried instead? · Tentaste outra forma?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you help build it? · Ajudavas a fazer?
+      options:
+        - label: I'd like to open a pull request for this. · Gostava de abrir um pull request.

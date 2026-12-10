@@ -1,0 +1,14 @@
+node_modules
+dist
+.DS_Store
+*.local
+
+# Your own logo, sounds and images: they stay on your machine.
+public/local/*
+!public/local/README.md
+playwright-report
+test-results
+
+# Never commit secrets, even ones this project does not use yet.
+.env
+.env.*

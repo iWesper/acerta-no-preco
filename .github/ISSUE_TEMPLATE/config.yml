@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: How to use it · Como usar
+    url: https://github.com/iWesper/acerta-no-preco#como-usar
+    about: Setting it up for your event. · Preparar o jogo para a tua festa.
+  - name: Security issue · Problema de segurança
+    url: https://github.com/iWesper/acerta-no-preco/security/policy
+    about: Please report privately. · Reporta em privado, por favor.

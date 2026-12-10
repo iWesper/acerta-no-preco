@@ -1,0 +1,279 @@
+<div align="center">
+
+<img src="docs/hero.jpg" alt="Acerta no Preço! title screen: big gold and white lettering on a blue stage framed by marquee lights" width="100%">
+
+# Acerta no Preço!
+
+**A price-guessing game show for your community's stage.**<br>
+Project it, call people up from the crowd, and let them guess what the prizes cost.
+
+<sub>*Um concurso de adivinhar preços para o palco da tua comunidade.*</sub>
+
+<br>
+
+[![Play now](https://img.shields.io/badge/%E2%96%B6%20%20Play%20now-acerta--no--preco.vercel.app-ffdd00?style=for-the-badge&labelColor=0b2a8c)](https://acerta-no-preco.vercel.app/)
+
+[![CI](https://github.com/iWesper/acerta-no-preco/actions/workflows/ci.yml/badge.svg)](https://github.com/iWesper/acerta-no-preco/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/iWesper/acerta-no-preco?label=release&color=2463ff)](https://github.com/iWesper/acerta-no-preco/releases)
+[![MIT License](https://img.shields.io/badge/license-MIT-2463ff)](LICENSE)
+
+[Run it at your event](#run-it-at-your-event) · [How a game runs](#how-a-game-runs) · [Make it yours](#make-it-yours) · [FAQ](#faq) · [🇵🇹 Como usar](#como-usar)
+
+</div>
+
+---
+
+<div align="center">
+
+<img src="docs/gameplay.gif" alt="One round: the curtain opens on a hot-air balloon prize, three contestants bid, the price is revealed and the closest bid wins with confetti" width="720">
+
+<sub>One round, start to finish: the curtain, three bids, the reveal.</sub>
+
+</div>
+
+## Why it exists
+
+Acerta no Preço! was made for the Magusto of **RH+ · Rumo ao Horizonte Positivo**, the youth group of Capela de São José, in 2026. It filled the hall, so it's shared here for any parish, youth group, school or community that wants a game night people talk about afterwards.
+
+> Inspired by classic TV price-guessing shows. Not affiliated with, or endorsed by, any TV show or broadcaster.
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 🎤 Made for the stage
+Big type that reads from the back of the hall, a curtain reveal, a spotlight, 3D prizes and confetti.
+
+</td>
+<td width="33%" valign="top">
+
+### ⌨️ One person runs it
+Every step has a gold button that says what happens next, and the keyboard does the same. Undo is always one key away.
+
+</td>
+<td width="33%" valign="top">
+
+### 🎁 Your prizes, your night
+Prizes, prices and the event name live in one file. Bring your own logo and sounds without committing them.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+### 💾 Survives a reload
+The game saves itself in the browser. Close the tab by accident and it picks up where it stopped.
+
+</td>
+<td valign="top">
+
+### 📱 Works on a phone
+Held upright, the layout rearranges for touch. Handy for rehearsing on the bus.
+
+</td>
+<td valign="top">
+
+### 🔒 Collects nothing
+No accounts, no analytics, no requests to anyone. Names and bids stay in that browser.
+
+</td>
+</tr>
+</table>
+
+## How a game runs
+
+There's one round per prize. The last prize is the **Montra Final** (the final showcase).
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screens/prize.jpg" alt="The first prize, a hot-air balloon, on a turntable, with three empty contestant podiums"></td>
+<td width="50%"><img src="docs/screens/reveal.jpg" alt="The price is revealed: 12,49 €. Ana wins with 10,24 €, Rui goes to the wheel, Marta went over"></td>
+</tr>
+<tr>
+<td><b>1. Rounds.</b> Three contestants come down. Type their names, present the prize, take each bid.</td>
+<td>The closest bid <b>without going over</b> wins and sits out the rest of the game. If everyone goes over, the price stays secret and they bid again.</td>
+</tr>
+<tr>
+<td><img src="docs/screens/wheel.jpg" alt="The wheel: Inês has spun 5 and chooses whether to spin again; the scoreboard lists the other contestants"></td>
+<td><img src="docs/screens/final.jpg" alt="Montra Final: a bottle of wine from a made-up winery, and the best of the wheel choosing to bid first or second"></td>
+</tr>
+<tr>
+<td><b>2. The wheel.</b> Each round's runner-up spins, up to twice. The closest to 100 without going over wins. Ties get an extra spin.</td>
+<td><b>3. Montra Final.</b> The two best on the wheel play for the last prize. The best of the wheel chooses to bid first or second.</td>
+</tr>
+</table>
+
+Nobody wins twice, and the end screen lists every winner with their prize. `wheelEntrants` in [`src/config.ts`](src/config.ts) changes who spins: `'runnerUp'`, `'losers'` (everyone who didn't win) or `'everyone'`.
+
+### Controls
+
+| Key | What it does |
+| --- | --- |
+| <kbd>Enter</kbd> | The gold button: confirm a name or bid, continue, keep a wheel score |
+| <kbd>Space</kbd> | Spin the wheel. The strength is wherever the bar is when you press. |
+| <kbd>1</kbd> / <kbd>2</kbd> | Montra Final: bid first or second |
+| <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo the last step |
+
+**Undo**, **New game** (it asks for a second click) and **Full screen** sit in the bottom-left corner. Anything that moves respects reduced motion.
+
+## Run it at your event
+
+Pick whichever fits. None of them costs anything.
+
+<details open>
+<summary><b>A. Just play it</b> — nothing to install</summary>
+
+<br>
+
+Open **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)** on the laptop connected to the projector, press <kbd>F11</kbd> for full screen and press any key to wake the sound.
+
+It comes with demo prizes. Perfect for trying it out, or for a night where the prizes don't matter. For your own prizes, use B or C.
+
+</details>
+
+<details>
+<summary><b>B. Your own copy online</b> — no install, about 10 minutes</summary>
+
+<br>
+
+1. Make a free [GitHub](https://github.com) account and press **Fork** at the top of this page.
+2. In your fork, open [`src/config.ts`](src/config.ts), press the ✏️ pencil, and change the event name and the prizes. **Commit changes**.
+3. Make a free [Vercel](https://vercel.com) account, choose **Add New → Project**, and import your fork. Leave every setting as it is and press **Deploy**.
+
+You get your own link. Every time you edit `config.ts` on GitHub, the site updates by itself.
+
+</details>
+
+<details>
+<summary><b>C. On your laptop</b> — for your own logo and sounds, or a hall with no wifi</summary>
+
+<br>
+
+Install [Node.js 22](https://nodejs.org) and [pnpm](https://pnpm.io/installation), then:
+
+```bash
+git clone https://github.com/iWesper/acerta-no-preco.git
+cd acerta-no-preco
+pnpm install
+pnpm build && pnpm preview   # the version you put on stage
+```
+
+Open the address it prints. `pnpm dev` is the same with live reload, for while you set things up. Want a fixed version for your event? Download it from [Releases](https://github.com/iWesper/acerta-no-preco/releases).
+
+</details>
+
+## Make it yours
+
+| What | Where |
+| --- | --- |
+| Event name, prizes, prices, who spins the wheel | [`src/config.ts`](src/config.ts) |
+| Your logo and sounds, kept out of git | [`public/local/`](public/local/README.md) |
+| Every word on screen (to reword or translate) | [`src/strings.ts`](src/strings.ts) |
+| Sound cues and their file names | [`public/sfx/README.md`](public/sfx/README.md) |
+| 3D prize models | [`src/models.ts`](src/models.ts). Prizes without a model get `model: 'gift'`, a wrapped box. |
+| The credit line at the foot of the screen | `showCredit` in [`src/config.ts`](src/config.ts). It'd be lovely if you kept it, but it's your stage. |
+
+[`src/presets/magusto-2026.ts`](src/presets/magusto-2026.ts) is the setup from the game's first night, as a real-world example.
+
+## FAQ
+
+<details>
+<summary><b>Can I use the music and logo from the TV show?</b></summary>
+
+<br>
+
+Not in this repository, and not on a public website: they belong to their owners. If you have the right to use something at your event, put it in [`public/local/`](public/local/README.md) on your own laptop (option C). Git never commits that folder, so it stays with you.
+
+</details>
+
+<details>
+<summary><b>Does it need internet?</b></summary>
+
+<br>
+
+The online versions (A and B) need it to load. Once the page is open it doesn't make any more requests, but a reload needs the connection again. For a hall with no wifi, run it on your laptop (option C): it works fully offline.
+
+</details>
+
+<details>
+<summary><b>What kind of laptop do I need?</b></summary>
+
+<br>
+
+Any laptop that runs a current Chrome, Edge or Firefox. Rehearse once on the laptop and projector you'll use, at the resolution you'll use.
+
+</details>
+
+<details>
+<summary><b>Can I translate it?</b></summary>
+
+<br>
+
+Yes. Every word on screen is in [`src/strings.ts`](src/strings.ts). Copy it, translate the values and keep the keys. A pull request with a translation is very welcome.
+
+</details>
+
+<details>
+<summary><b>Which version am I running?</b></summary>
+
+<br>
+
+It's in the bottom-right corner of the title screen. [CHANGELOG.md](CHANGELOG.md) says what changed in each one.
+
+</details>
+
+## Roadmap
+
+- [x] **v1**: the full show, config file, own logo and sounds, saved games, phone layout
+- [ ] A setup screen in the browser, so prizes can be changed without touching code
+- [ ] A complete sound set synthesised in code, so it sounds like a show with no audio files at all
+- [ ] Translations
+
+Ideas are welcome in [issues](https://github.com/iWesper/acerta-no-preco/issues/new/choose).
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md): it covers setup, how the checks work, and how versions and releases are made. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+This is a volunteer project, so replies may take a few days.
+
+## Credits
+
+Created by **[Luís Costa](https://luiscosta.dev)** ([@iWesper](https://github.com/iWesper)), for **RH+ · Rumo ao Horizonte Positivo** and every community that wants to use it.
+
+### Uma nota do Luís
+
+Olá, sou o Luís e faço parte do grupo de jovens RH+, da Capela de S. José, em Gondomar. Criei esta e outras atividades para uso nas nossas pequenas festas da comunidade, e como tiveram bastante sucesso, decidi partilhá-las como projetos open source, de modo a permitir que sejam reutilizadas ou até completamente alteradas para servir os objetivos de cada comunidade.
+
+> _"Let all that you do be done in love."_<br>
+> — 1 Corinthians 16:14
+
+🌿
+
+Fonts: [Bungee](https://fonts.google.com/specimen/Bungee) and [Archivo](https://fonts.google.com/specimen/Archivo) (SIL Open Font License), bundled. 3D by [three.js](https://threejs.org). Every image and sound in the repository is listed in [ASSETS.md](ASSETS.md).
+
+Released under the [MIT License](LICENSE).
+
+---
+
+## Como usar
+
+**Acerta no Preço!** é um concurso de adivinhar preços para projetar num palco. Foi criado pelo **[Luís Costa](https://luiscosta.dev)** para o grupo de jovens **RH+ · Rumo ao Horizonte Positivo** (Capela de São José) e estreou no nosso Magusto. Está aqui para qualquer paróquia, grupo ou comunidade usar nas suas festas.
+
+### Três formas de o usar
+
+1. **Jogar já:** abre **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)**, carrega em <kbd>F11</kbd> e numa tecla para ligar o som. Vem com prémios de exemplo.
+2. **A tua cópia online, sem instalar nada:** faz *Fork* deste repositório no GitHub, edita os prémios em [`src/config.ts`](src/config.ts) diretamente no site (o lápis ✏️) e importa o teu *fork* no [Vercel](https://vercel.com). Ficas com o teu próprio link, e cada alteração no GitHub atualiza o site.
+3. **No teu computador:** instala o [Node.js 22](https://nodejs.org) e o [pnpm](https://pnpm.io), e na pasta do projeto corre `pnpm install` e `pnpm build && pnpm preview`. É a opção para usar o teu logótipo e os teus sons, ou para um salão sem internet.
+
+### Preparar a tua festa
+
+- **Prémios, preços e nome da festa:** em [`src/config.ts`](src/config.ts). O último prémio da lista é o da Montra Final.
+- **Logótipo e sons próprios:** na pasta [`public/local/`](public/local/README.md). Ficam só no teu computador. Usa apenas ficheiros que tenhas direito a usar.
+- **Textos do ecrã:** todos em [`src/strings.ts`](src/strings.ts).
+
+### Durante o espetáculo
+
+Há sempre um botão dourado com o passo seguinte. <kbd>Enter</kbd> faz o mesmo, <kbd>Espaço</kbd> roda a roda, <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz. Se a página recarregar, o jogo continua de onde estava. A versão aparece no canto do ecrã inicial.
+
+Dúvidas ou ideias? Abre um [*issue*](https://github.com/iWesper/acerta-no-preco/issues/new/choose): respondemos quando pudermos. Queres ajudar? Lê o [CONTRIBUTING.md](CONTRIBUTING.md#em-português).
