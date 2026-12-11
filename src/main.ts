@@ -964,14 +964,15 @@ async function boot(): Promise<void> {
   // The wheel and the bottle label draw text on canvases, so the font must be ready.
   await document.fonts.load('64px Bungee').catch(() => undefined);
   stage = new Stage(document.getElementById('stage') as HTMLCanvasElement);
-  // Load the sounds now; they stay silent until the first click or key press.
-  sfx.unlock();
   // A logo dropped into public/local/ wins over the one in config.ts; with neither, the lettering shows.
+  // It's looked for before the sounds load, so the title screen doesn't wait behind them.
   for (const file of [...LOCAL_LOGOS, SETTINGS.logoImage].filter(Boolean)) {
     logoSrc = await loadLogo(`${import.meta.env.BASE_URL}${file}`, SETTINGS.logoCutout);
     if (logoSrc) break;
   }
   render();
+  // Load the sounds now; they stay silent until the first click or key press.
+  sfx.unlock();
   meterLoop();
   setup = new Setup(() => render());
   offline = startOffline(() => {
