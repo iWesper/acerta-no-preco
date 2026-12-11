@@ -974,7 +974,13 @@ async function boot(): Promise<void> {
   // Load the sounds now; they stay silent until the first click or key press.
   sfx.unlock();
   meterLoop();
-  setup = new Setup(() => render());
+  setup = new Setup(
+    () => {
+      stage.setPaused(false);
+      render();
+    },
+    () => stage.setPaused(true),
+  );
   offline = startOffline(() => {
     if (state.phase === 'title') render();
   });

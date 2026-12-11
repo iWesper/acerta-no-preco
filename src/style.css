@@ -1048,6 +1048,9 @@ header {
 }
 .setup[open] { display: flex; animation: setup-in 0.28s var(--out); }
 .setup::backdrop { background: rgba(2, 8, 38, 0.72); backdrop-filter: blur(3px); }
+/* The lights and beams behind hold still while the setup is open, so the blur isn't redone every frame. */
+.setup-open body > :not(dialog),
+.setup-open body > :not(dialog) * { animation-play-state: paused !important; }
 @keyframes setup-in {
   from { opacity: 0; transform: translateY(0.75rem) scale(0.98); }
 }

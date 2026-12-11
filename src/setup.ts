@@ -172,7 +172,10 @@ export class Setup {
   private photoInput = document.createElement('input');
   private fileInput = document.createElement('input');
 
-  constructor(private onClose: () => void) {
+  constructor(
+    private onClose: () => void,
+    private onOpen: () => void = () => undefined,
+  ) {
     this.dialog.className = 'setup';
     this.dialog.setAttribute('aria-labelledby', 's-title');
     document.body.append(this.dialog);
@@ -216,12 +219,16 @@ export class Setup {
     this.status = '';
     this.advancedOpen = false;
     this.render();
+    // The stage behind stands still while the setup covers it (see .setup-open in style.css).
+    document.documentElement.classList.add('setup-open');
+    this.onOpen();
     this.dialog.showModal();
     this.dialog.querySelector<HTMLElement>(mode === 'guide' ? '#s-step-title' : '#s-title')?.focus();
   }
 
   private close(): void {
     this.dialog.close();
+    document.documentElement.classList.remove('setup-open');
     this.onClose();
   }
 
