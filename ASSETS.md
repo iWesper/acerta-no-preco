@@ -22,4 +22,5 @@ Fonts come from npm (`@fontsource/*`) under the SIL Open Font License and aren't
 | `docs/screens/wheel.jpg` | README screenshot: the wheel | Screenshot of the game, captured from the game itself | MIT, same as the code |
 | `docs/screens/final.jpg` | README screenshot: the Montra Final | Screenshot of the game, captured from the game itself | MIT, same as the code |
 | `docs/screens/end.jpg` | README screenshot: the end screen | Screenshot of the game, captured from the game itself | MIT, same as the code |
+| `docs/screens/setup.jpg` | README screenshot: the setup screen | Screenshot of the game, captured from the game itself | MIT, same as the code |
 | `docs/screens/phone.jpg` | README screenshot: the phone layout | Screenshot of the game, captured from the game itself | MIT, same as the code |

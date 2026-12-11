@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
 ### Added
 
 - **Ways to play**, with `preset` in `src/config.ts`: **Clássico** (the full show, as before), **Rápido** (no wheel: the two round winners who came closest to their price play the Montra Final) and **Miúdos** (the closest bid wins even if over, and every prize is a normal round). `bidRule`, `wheel` and `final` change one rule at a time.
@@ -22,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - With reduced motion, the prize appears without its pop and the turntable barely moves.
 - The event's words and the prizes in `src/config.ts` are optional: left out, an example shows in the game's language. Setups that set them keep them.
 - The on-screen text moved from `src/strings.ts` to `src/i18n/`, one file per language.
+- The title screen shows up before the sounds have loaded, so it no longer waits on a slow laptop.
 
 ## [1.0.0] - 2026-12-10
 
@@ -42,5 +45,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A credit line on the title and end screens, which `showCredit` turns off.
 - The version number on the title screen, and a favicon.
 
-[Unreleased]: https://github.com/iWesper/acerta-no-preco/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/iWesper/acerta-no-preco/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/iWesper/acerta-no-preco/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/iWesper/acerta-no-preco/releases/tag/v1.0.0
