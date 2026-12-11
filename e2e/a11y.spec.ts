@@ -22,8 +22,6 @@ async function settled(page: Page) {
   await page.waitForTimeout(400);
 }
 
-const setupDialog = (page: Page) => page.getByRole('dialog', { name: 'Preparar o espetáculo' });
-
 async function enter(page: Page, ...values: string[]) {
   for (const value of values) {
     await page.locator('#entry').fill(value);
@@ -31,39 +29,45 @@ async function enter(page: Page, ...values: string[]) {
   }
 }
 
-test.describe('setup', () => {
+test.describe('Personalizar', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('every step of the guide', async ({ page }) => {
+  test('the title screen on a first visit, with its hint', async ({ page }) => {
     await page.goto('/');
-    const setup = setupDialog(page);
-    for (const heading of ['O evento', 'As regras', 'Os prémios', 'Está pronto']) {
-      await expect(setup.getByRole('heading', { name: heading })).toBeFocused();
-      if (heading === 'As regras') await setup.getByText('Avançado').click();
+    await expect(page.getByText(/^Isto é um exemplo\./)).toBeVisible();
+    await settled(page);
+    await expectAccessible(page);
+  });
+
+  test('every page of the panel', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Personalizar/ }).click();
+    await settled(page);
+    await expectAccessible(page, '.panel');
+    await page.getByRole('button', { name: 'Ajuda' }).click();
+    await settled(page);
+    await expectAccessible(page, '.panel');
+    await page.keyboard.press('Escape');
+
+    for (const row of ['O evento', 'Como se joga', 'Os prémios', 'Ficheiro']) {
+      await page.getByRole('button', { name: new RegExp(`^${row}`) }).click();
+      await expect(page.getByRole('heading', { name: row })).toBeFocused();
+      if (row === 'Como se joga') await page.getByText('Afinar as regras').click();
       await settled(page);
-      await expectAccessible(page, 'dialog');
-      if (heading !== 'Está pronto') await setup.getByRole('button', { name: 'Seguinte' }).click();
+      await expectAccessible(page, '.panel');
+      if (row === 'Os prémios') {
+        await page.getByRole('button', { name: /Adicionar prémio/ }).click();
+        // Leaving it unfinished, then coming back, shows what is missing.
+        await page.getByRole('button', { name: 'Voltar' }).click();
+        await page.locator('.p-prize-edit').last().click();
+        await expect(page.locator('[aria-invalid="true"]').first()).toBeVisible();
+        await settled(page);
+        await expectAccessible(page, '.panel');
+        await page.getByRole('button', { name: 'Apagar este prémio' }).click();
+      }
+      await page.getByRole('button', { name: 'Voltar' }).click();
     }
   });
-
-  test('a prize with errors', async ({ page }) => {
-    await page.goto('/');
-    const setup = setupDialog(page);
-    await setup.getByRole('button', { name: 'Seguinte' }).click();
-    await setup.getByRole('button', { name: 'Seguinte' }).click();
-    await setup.getByRole('button', { name: /Adicionar prémio/ }).click();
-    await setup.getByRole('button', { name: 'Seguinte' }).click();
-    await expect(setup.locator('[aria-invalid]').first()).toBeFocused();
-    await settled(page);
-    await expectAccessible(page, 'dialog');
-  });
-});
-
-test('the Preparar page', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: /^Preparar/ }).click();
-  await settled(page);
-  await expectAccessible(page, 'dialog');
 });
 
 test('the stage, from the title screen to the winners', async ({ page }) => {

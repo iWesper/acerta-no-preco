@@ -52,7 +52,7 @@ pnpm dev          # http://localhost:5173
 | `src/confetti.ts` | Confetti. |
 | `src/config.ts`, `src/presets/` | Event setup: prizes, prices, names. |
 | `src/offline.ts` | Keeps the game in the browser for playing with no internet (a service worker from `vite-plugin-pwa`), and offers new versions on the title screen. Tested in `e2e/offline.spec.ts`. |
-| `src/setup.ts` | The setup screen: the first-visit guide and the Preparar page, in a native `<dialog>`. It only stores settings and reloads; the game never changes while it is open. Tested in `e2e/setup.spec.ts`. |
+| `src/setup.ts` | Personalizar: the side panel that edits the setup. Each change is applied to the stage at once and stored as you go; a prize still missing its name or price is kept as a draft until it is finished. The stage beside it previews what is being edited. Tested in `e2e/setup.spec.ts`. |
 | `src/i18n/` | Every word shown on screen, one file per language. `src/strings.ts` picks the game's language. See [`docs/translations.md`](docs/translations.md). |
 | `public/local/` | Your own logo and sounds. Ignored by git. |
 | `e2e/` | Browser tests (Playwright), including the offline and accessibility checks. |

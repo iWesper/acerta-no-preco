@@ -45,3 +45,20 @@ export function resolveRules(choices: RuleChoices, prizeCount: number): Rules {
   if (rules.final && prizeCount - 1 < minRounds(rules.wheel)) rules.final = rules.wheel = false;
   return rules;
 }
+
+/** Who spins the wheel, from config.ts: see `wheelEntrants`. */
+type Entrants = 'runnerUp' | 'losers' | 'everyone';
+
+/**
+ * Roughly how long a show lasts, in minutes rounded to 5, for the setup to
+ * show. A normal round (calling people up, the prize, the bids, the reveal)
+ * takes about three minutes plus half a minute per contestant; each spin at the
+ * wheel about a minute; the final about four; the welcome and the winners three.
+ */
+export function showMinutes(rules: Rules, prizeCount: number, perRound: number, entrants: Entrants): number {
+  const normal = prizeCount - (rules.final ? 1 : 0);
+  const spinners = { runnerUp: normal, losers: normal * (perRound - 1), everyone: normal * perRound }[entrants];
+  const minutes =
+    3 + normal * (3 + 0.5 * perRound) + (rules.wheel ? 1 + spinners : 0) + (rules.final ? 4 : 0);
+  return Math.max(5, Math.round(minutes / 5) * 5);
+}
