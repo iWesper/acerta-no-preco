@@ -123,6 +123,14 @@ export const ptPT = {
   keySpace: 'Espaço',
 
   // The setup screen, opened with Preparar on the title screen.
+  offline: {
+    ready: 'Pronto para jogar sem internet',
+    preparing: 'A preparar para jogar sem internet…',
+    unsupported: 'Este navegador não guarda o jogo para jogar sem internet',
+    update: 'Há uma versão nova.',
+    updateNow: 'Atualizar',
+  },
+
   setup: {
     open: 'Preparar',
     title: 'Preparar o espetáculo',

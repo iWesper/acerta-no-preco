@@ -77,6 +77,14 @@ export class Stage {
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
+  /**
+   * Stops drawing while something covers the stage (the setup screen), so a slow
+   * laptop isn't redrawing 3D, and the blur over it, that nobody can see.
+   */
+  setPaused(paused: boolean): void {
+    this.renderer.setAnimationLoop(paused ? null : () => this.frame());
+  }
+
   /** Shows one prize on the turntable (with an entrance), or hides it with null. */
   showPrize(idx: number | null): void {
     if (idx === null) {

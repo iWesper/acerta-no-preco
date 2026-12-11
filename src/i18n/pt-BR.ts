@@ -101,6 +101,14 @@ export const ptBR: Strings = {
 
   keySpace: 'Espaço',
 
+  offline: {
+    ready: 'Pronto para jogar sem internet',
+    preparing: 'Preparando para jogar sem internet…',
+    unsupported: 'Este navegador não guarda o jogo para jogar sem internet',
+    update: 'Tem uma versão nova.',
+    updateNow: 'Atualizar',
+  },
+
   setup: {
     open: 'Preparar',
     title: 'Preparar o show',

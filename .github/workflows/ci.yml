@@ -69,8 +69,9 @@ jobs:
         run: pnpm test:e2e
         env:
           CI: true
-      - name: Keep the report when something fails
-        if: failure()
+      # Kept even on a pass: a test that only passed on its retry still left a trace of what went wrong.
+      - name: Keep the report
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report

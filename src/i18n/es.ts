@@ -101,6 +101,14 @@ export const es: Strings = {
 
   keySpace: 'Espacio',
 
+  offline: {
+    ready: 'Listo para jugar sin internet',
+    preparing: 'Preparando para jugar sin internet…',
+    unsupported: 'Este navegador no guarda el juego para jugar sin internet',
+    update: 'Hay una versión nueva.',
+    updateNow: 'Actualizar',
+  },
+
   setup: {
     open: 'Preparar',
     title: 'Preparar el concurso',

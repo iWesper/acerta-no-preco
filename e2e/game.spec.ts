@@ -42,7 +42,7 @@ test('title screen shows the game, the credit and the version', async ({ page })
   await expect(page).toHaveTitle('Acerta no Preço!');
   await expect(page.getByRole('heading', { name: 'Acerta no Preço!' })).toBeVisible();
   await expect(page.getByText(/^Criado por Luís Costa/)).toBeVisible();
-  await expect(page.getByText(/^v\d+\.\d+\.\d+$/)).toBeVisible();
+  await expect(page.locator('.version')).toHaveText(/^v\d+\.\d+\.\d+ · /);
   expect(errors).toEqual([]);
 });
 

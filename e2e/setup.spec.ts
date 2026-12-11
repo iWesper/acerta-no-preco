@@ -1,6 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
+/** Saving or resetting reloads the page: wait for the new page, so checks don't pass on the old one. */
+async function reloads(page: Page, action: () => Promise<void>): Promise<void> {
+  await Promise.all([page.waitForEvent('load'), action()]);
+}
+
 const guide = (page: Page) => page.getByRole('dialog', { name: 'Preparar o espetáculo' });
 
 test.describe('first visit', () => {
@@ -31,6 +36,18 @@ test.describe('first visit', () => {
     await expect(page.locator('#entry')).toBeVisible();
   });
 
+  test('a guide the browser closes by itself still hands the game back', async ({ page }) => {
+    // Before any click or key press, Chrome can close a dialog on Escape with no cancel event.
+    await page.goto('/');
+    await expect(guide(page)).toBeVisible();
+    await page.evaluate(() => document.querySelector<HTMLDialogElement>('dialog.setup')!.close());
+    await expect(guide(page)).toBeHidden();
+    await expect(page.locator('html')).not.toHaveClass(/setup-open/);
+    expect(await page.evaluate(() => localStorage.getItem('acerta-no-preco:welcomed'))).toBe('1');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#entry')).toBeVisible();
+  });
+
   test('four steps set up a whole show @core', async ({ page }) => {
     await page.goto('/');
     await page.getByLabel('Nome da festa').fill('Festa de Natal');
@@ -52,7 +69,7 @@ test.describe('first visit', () => {
     await expect(page.locator('.s-summary')).toContainText('Festa de Natal');
     await expect(page.locator('.s-summary')).toContainText('Miúdos');
     await expect(page.locator('.s-summary')).toContainText('3 prémios');
-    await guide(page).getByRole('button', { name: 'Começar' }).click();
+    await reloads(page, () => guide(page).getByRole('button', { name: 'Começar' }).click());
 
     await expect(page.getByText('Festa de Natal')).toBeVisible();
     await expect(guide(page)).toBeHidden();
@@ -93,7 +110,7 @@ test.describe('first visit', () => {
     await expect(page.getByRole('status')).toHaveText('Ficheiro aberto. Revê e guarda.');
     await expect(page.locator('.s-summary')).toContainText('Arraial de Santo António');
     await expect(page.locator('.s-summary')).toContainText('Rápido');
-    await guide(page).getByRole('button', { name: 'Começar' }).click();
+    await reloads(page, () => guide(page).getByRole('button', { name: 'Começar' }).click());
     await expect(page.getByText('Arraial de Santo António')).toBeVisible();
   });
 
@@ -126,12 +143,15 @@ test('Preparar changes the show, and Repor tudo brings the example back @core', 
 
   await page.getByRole('button', { name: /^Preparar/ }).click();
   await page.getByLabel('Nome da festa').fill('Magusto');
-  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await reloads(page, () => page.getByRole('button', { name: 'Guardar', exact: true }).click());
   await expect(page.getByText('Magusto', { exact: true })).toBeVisible();
 
   await page.keyboard.press('p');
   await page.getByRole('button', { name: 'Repor tudo' }).click();
-  await page.getByRole('button', { name: /Clica outra vez/ }).click();
+  // Armed for a few seconds, with the focus kept on it, so Enter confirms.
+  const confirm = page.getByRole('button', { name: /Clica outra vez/ });
+  await expect(confirm).toBeFocused();
+  await reloads(page, () => page.keyboard.press('Enter'));
   await expect(page.getByText('Festa da Comunidade')).toBeVisible();
 });
 

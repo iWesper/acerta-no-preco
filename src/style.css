@@ -423,6 +423,20 @@ header {
   opacity: 0.45;
   animation-delay: 0.6s;
 }
+/* A new version, offered on the title screen only so a show is never cut off. */
+.title-screen > .update {
+  position: absolute;
+  right: calc(3 * var(--u));
+  bottom: calc(5.4 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(1 * var(--u));
+  margin: 0;
+  font-size: calc(1.6 * var(--u));
+  animation-delay: 0.6s;
+}
+/* The title screen's big buttons rule doesn't apply to this small one. */
+.title-screen > .update .btn.tool { padding: calc(0.9 * var(--u)) calc(1.6 * var(--u)) calc(0.7 * var(--u)); font-size: calc(1.6 * var(--u)); }
 /* The RH+ credit: quiet, at the foot of the title and end screens. */
 .title-screen > .credit {
   position: absolute;
@@ -951,7 +965,10 @@ header {
   .btn.tool svg { width: calc(2.4 * var(--u)); height: calc(2.4 * var(--u)); }
   #tools { left: 0; right: 0; bottom: calc(5 * var(--u)); justify-content: center; }
   /* The toolbar takes the bottom centre, so the credit sits just above it. */
-  .title-screen > .credit { left: 6vw; right: 6vw; bottom: calc(12 * var(--u)); font-size: calc(2 * var(--u)); }
+  .title-screen > .credit { left: 6vw; right: 6vw; bottom: calc(15 * var(--u)); font-size: calc(2 * var(--u)); }
+  /* The version and offline line sit between the credit and the toolbar, centred. */
+  .title-screen > .version { left: 6vw; right: 6vw; bottom: calc(11.5 * var(--u)); text-align: center; font-size: calc(1.9 * var(--u)); }
+  .title-screen > .update { left: 6vw; right: 6vw; bottom: calc(20 * var(--u)); justify-content: center; font-size: calc(2.2 * var(--u)); }
 
   .callout { top: calc(46 * var(--u)); padding: 0 3vw; }
   .callout b { font-size: calc(10 * var(--u)); overflow-wrap: anywhere; }
@@ -1030,7 +1047,11 @@ header {
   box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.55);
 }
 .setup[open] { display: flex; animation: setup-in 0.28s var(--out); }
-.setup::backdrop { background: rgba(2, 8, 38, 0.72); backdrop-filter: blur(3px); }
+/* No blur behind: on a laptop without a graphics card it made every change in the setup slow. */
+.setup::backdrop { background: rgba(2, 8, 38, 0.82); }
+/* The lights and beams behind hold still while the setup is open; nobody is watching them. */
+.setup-open body > :not(dialog),
+.setup-open body > :not(dialog) * { animation-play-state: paused !important; }
 @keyframes setup-in {
   from { opacity: 0; transform: translateY(0.75rem) scale(0.98); }
 }

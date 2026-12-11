@@ -101,6 +101,14 @@ export const en: Strings = {
 
   keySpace: 'Space',
 
+  offline: {
+    ready: 'Ready to play with no internet',
+    preparing: 'Getting ready to play with no internet…',
+    unsupported: "This browser can't keep the game for playing offline",
+    update: 'A new version is ready.',
+    updateNow: 'Update',
+  },
+
   setup: {
     open: 'Set up',
     title: 'Set up the show',
