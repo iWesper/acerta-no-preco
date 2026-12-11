@@ -1,24 +1,46 @@
-import type { GameConfig, PrizeModel } from './config';
+import { CONFIG, type GameConfig, type Prize, type PrizeModel } from './config';
 import { parseBid, type BidRule, type WheelRule } from './game';
 import { LANGUAGES, stringsFor, type Language } from './i18n/languages';
 import type { Strings } from './i18n/pt-PT';
 import { PRESET_IDS, PRESETS, resolveRules, type Preset } from './rules';
-import { clearSetup, CONTESTANTS, MAX_PRIZES, readSetupFile, setupFile, SETTINGS, storeSetup } from './settings';
+import {
+  clearSetup,
+  CONTESTANTS,
+  loadSettings,
+  MAX_PRIZES,
+  parseSettings,
+  readDraft,
+  readSetupFile,
+  setupFile,
+  SETTINGS,
+  storeDraft,
+  storeSetup,
+  type Settings,
+} from './settings';
+import { modelThumbs } from './thumbs';
 
 /**
- * The setup screen: a guided first visit (event → rules → prizes → done), and
- * the same options on one page behind Preparar. Nothing here touches the game
- * while it is open; saving stores the setup and reloads, so the show starts
- * from the new settings.
+ * Personalizar: a panel beside the stage, and the stage is its preview. Every
+ * change is kept as it is made (no Save button) and the show plays with it
+ * straight away. A prize still missing its name or price is kept as a draft
+ * until it is complete, so the game never plays half a prize. Deleting,
+ * resetting or opening a file happens at once and can be undone for a few
+ * seconds.
  */
 
 const WELCOMED_KEY = 'acerta-no-preco:welcomed';
-const FEEDBACK = 'mailto:hello@luiscosta.dev?subject=Acerta%20no%20Pre%C3%A7o!';
+const FEEDBACK = 'hello@luiscosta.dev';
+const GUIDE = 'https://github.com/iWesper/acerta-no-preco';
 const MODELS: PrizeModel[] = ['gift', 'basket', 'envelope', 'wine', 'balloon', 'stand', 'platter'];
 const WHEEL_RULES: WheelRule[] = ['runnerUp', 'losers', 'everyone'];
-const STEPS = ['event', 'rules', 'prizes', 'done'] as const;
-type Step = (typeof STEPS)[number];
-type Mode = 'guide' | 'edit';
+/** How long Desfazer stays on screen. */
+const UNDO_MS = 8000;
+/** How long the stage shows full size for Testar som e imagem. */
+const TEST_MS = 4000;
+/** Typing is shown at once; storing it (photos included) waits for a pause. */
+const STORE_DELAY = 400;
+
+type Pane = 'home' | 'event' | 'rules' | 'prizes' | 'prize' | 'file';
 
 interface DraftPrize {
   name: string;
@@ -45,12 +67,33 @@ interface Draft {
   example: { edition: boolean; occasion: boolean; farewell: boolean; prizes: boolean };
 }
 
+/** What the stage shows while Personalizar is open. */
+export type Preview =
+  | { kind: 'title'; line?: 'edition' | 'occasion' }
+  | { kind: 'farewell' }
+  | { kind: 'order' }
+  | { kind: 'prize'; prize: Pick<Prize, 'model' | 'photo'>; name: string; label: string };
+
+export interface PanelHooks {
+  /** The settings changed: play with these from now on. */
+  apply(settings: Settings): void;
+  /** Show this on the stage. */
+  preview(preview: Preview): void;
+  /** The panel closed. */
+  closed(): void;
+  /** Play a sound and a burst of confetti, for Testar som e imagem. */
+  test(): void;
+  /** A game in progress: none, one that will carry on, or one these changes have ended. */
+  game(): 'none' | 'kept' | 'lost';
+}
+
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 /** A price for editing, written the way the language writes it. */
 const priceText = (euros: number, language: Language) => euros.toFixed(2).replace('.', language === 'en' ? '.' : ',');
+const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-function draftFrom(settings: typeof SETTINGS): Draft {
+function draftFrom(settings: Settings): Draft {
   const demo = stringsFor(settings.language).demo;
   return {
     language: settings.language,
@@ -72,6 +115,22 @@ function draftFrom(settings: typeof SETTINGS): Draft {
       prizes: sameJson(settings.prizes, demo.prizes),
     },
   };
+}
+
+/** A draft kept from an earlier visit, if it still looks like one. */
+function storedDraft(): Draft | null {
+  const d = readDraft() as Partial<Draft> | null;
+  const ok =
+    d &&
+    typeof d === 'object' &&
+    LANGUAGES.some((l) => l.code === d.language) &&
+    PRESET_IDS.includes(d.preset as Preset) &&
+    Array.isArray(d.prizes) &&
+    d.prizes.length > 0 &&
+    d.prizes.length <= MAX_PRIZES &&
+    d.prizes.every((p) => p && typeof p.name === 'string' && typeof p.price === 'string' && MODELS.includes(p.model)) &&
+    typeof d.example === 'object';
+  return ok ? (d as Draft) : null;
 }
 
 /** Fills in whatever is still the example with the example in the draft's language. */
@@ -113,15 +172,12 @@ function settingsOf(d: Draft): Partial<GameConfig> {
   return out;
 }
 
-/** Field id → message, for every prize that can't be saved as it is. */
-function prizeErrors(d: Draft, t: Strings['setup']): Map<string, string> {
-  const errors = new Map<string, string>();
-  d.prizes.forEach((p, i) => {
-    if (!p.name.trim()) errors.set(`s-p${i}-name`, t.prizes.nameError);
-    if (parseBid(p.price) === null) errors.set(`s-p${i}-price`, t.prizes.priceError);
-  });
-  return errors;
-}
+/** What is missing from a prize: its name, its price, both or neither. */
+const missing = (p: DraftPrize) => ({ name: !p.name.trim(), price: parseBid(p.price) === null });
+const isIncomplete = (p: DraftPrize) => {
+  const m = missing(p);
+  return m.name || m.price;
+};
 
 /** A photo from the computer or phone, reduced to 1024 px so a whole show fits in the browser. */
 async function shrinkPhoto(file: File): Promise<string> {
@@ -141,6 +197,7 @@ async function shrinkPhoto(file: File): Promise<string> {
   }
 }
 
+/** Whether Personalizar has been opened in this browser; until then the title screen says it exists. */
 export const wasWelcomed = (): boolean => {
   try {
     return localStorage.getItem(WELCOMED_KEY) === '1';
@@ -153,32 +210,66 @@ function markWelcomed(): void {
   try {
     localStorage.setItem(WELCOMED_KEY, '1');
   } catch {
-    // Without storage the guide simply shows again next time.
+    // Without storage the hint simply shows again next time.
   }
 }
 
+const ICONS = {
+  event: '<path d="M4 4h12v13H4zM4 8h12M8 2v4M12 2v4" />',
+  rules: '<path d="M6 5h11M6 10h11M6 15h11M2.5 5h.5M2.5 10h.5M2.5 15h.5" />',
+  prizes: '<path d="M3 8h14v3H3zM4.5 11h11v6h-11zM10 8v9M10 8C8 4 5 5 6.5 7.5M10 8c2-4 5-3 3.5-.5" />',
+  file: '<path d="M5 2h7l4 4v12H5zM12 2v4h4M8 11h6M8 14h6" />',
+  test: '<path d="M3 8v4h3l4 3V5L6 8zM13 7.5a3.5 3.5 0 0 1 0 5M15 5a7 7 0 0 1 0 10" />',
+  back: '<path d="M12 4 6 10l6 6" />',
+  next: '<path d="m8 4 6 6-6 6" />',
+  up: '<path d="m5 12 5-5 5 5" />',
+  down: '<path d="m5 8 5 5 5-5" />',
+  grip: '<path d="M7 5h.01M7 10h.01M7 15h.01M13 5h.01M13 10h.01M13 15h.01" />',
+  plus: '<path d="M10 4v12M4 10h12" />',
+  eye: '<path d="M1.5 10S4.5 4 10 4s8.5 6 8.5 6-3 6-8.5 6-8.5-6-8.5-6z" /><circle cx="10" cy="10" r="2.5" />',
+};
+const icon = (name: keyof typeof ICONS) =>
+  `<svg class="p-icon" viewBox="0 0 20 20" aria-hidden="true" focusable="false">${ICONS[name]}</svg>`;
+
 export class Setup {
-  private dialog = document.createElement('dialog');
-  private draft = draftFrom(SETTINGS);
-  private mode: Mode = 'edit';
-  private step = 0;
-  private hasGame = false;
-  private showErrors = false;
+  private panel = document.createElement('section');
+  private main = document.createElement('div');
+  private toastEl = document.createElement('div');
+  private peekBack = document.createElement('button');
+  private draft: Draft = storedDraft() ?? draftFrom(SETTINGS);
+  private pane: Pane = 'home';
+  private prizeIdx = 0;
+  private scrollWatch?: ResizeObserver;
+  /** Fields the organizer has left, so their messages can show. */
+  private touched = new Set<string>();
+  private showAllErrors = false;
   private advancedOpen = false;
-  private status = '';
-  private resetArmed = false;
-  private resetTimer = 0;
-  private photoFor = -1;
+  private helpOpen = false;
+  private priceShown = false;
+  private thumbs: Partial<Record<PrizeModel, string>> = {};
+  private undoDraft: Draft | null = null;
+  private toastTimer = 0;
+  private storeTimer = 0;
+  private testTimer = 0;
+  private dragFrom = -1;
   private photoInput = document.createElement('input');
   private fileInput = document.createElement('input');
 
-  constructor(
-    private onClose: () => void,
-    private onOpen: () => void = () => undefined,
-  ) {
-    this.dialog.className = 'setup';
-    this.dialog.setAttribute('aria-labelledby', 's-title');
-    document.body.append(this.dialog);
+  constructor(private hooks: PanelHooks) {
+    this.panel.className = 'panel';
+    this.panel.setAttribute('role', 'dialog');
+    this.panel.setAttribute('aria-modal', 'false');
+    this.panel.setAttribute('aria-labelledby', 'p-title');
+    this.panel.hidden = true;
+    this.main.className = 'p-main';
+    this.toastEl.className = 'p-toast';
+    this.toastEl.setAttribute('role', 'status');
+    this.panel.append(this.main, this.toastEl);
+    this.peekBack.type = 'button';
+    this.peekBack.className = 'p-peek-back';
+    this.peekBack.hidden = true;
+    this.peekBack.addEventListener('click', () => this.peek(false));
+    document.body.append(this.panel, this.peekBack);
     for (const [input, accept] of [[this.photoInput, 'image/*'], [this.fileInput, '.json,application/json']] as const) {
       input.type = 'file';
       input.accept = accept;
@@ -187,252 +278,381 @@ export class Setup {
     }
     this.photoInput.addEventListener('change', () => void this.takePhoto());
     this.fileInput.addEventListener('change', () => void this.openFile());
-    // Every action is a button; Enter in a field never submits the form.
-    this.dialog.addEventListener('submit', (e) => e.preventDefault());
-    this.dialog.addEventListener('input', (e) => this.onInput(e.target as HTMLElement, false));
-    this.dialog.addEventListener('change', (e) => this.onInput(e.target as HTMLElement, true));
-    this.dialog.addEventListener('click', (e) => {
+    this.panel.addEventListener('submit', (e) => e.preventDefault());
+    this.panel.addEventListener('input', (e) => this.onInput(e.target as HTMLElement, false));
+    this.panel.addEventListener('change', (e) => this.onInput(e.target as HTMLElement, true));
+    this.panel.addEventListener('click', (e) => {
       const el = (e.target as Element).closest<HTMLElement>('[data-do]');
-      if (el) this.onAction(el.dataset.do!, Number(el.dataset.i ?? -1));
+      if (el) this.onAction(el.dataset.do!, Number(el.dataset.i ?? -1), el);
+      else if (this.helpOpen && !(e.target as Element).closest('.p-pop')) this.toggleHelp(false);
     });
-    this.dialog.addEventListener('toggle', (e) => {
-      if ((e.target as HTMLElement).id === 's-adv') this.advancedOpen = (e.target as HTMLDetailsElement).open;
+    this.panel.addEventListener('focusin', (e) => this.onFocus(e.target as HTMLElement));
+    this.panel.addEventListener('focusout', (e) => {
+      const id = (e.target as HTMLElement).id;
+      if (!/^p-(name|price)$/.test(id) || this.touched.has(id)) return;
+      this.touched.add(id);
+      this.refreshErrors();
+    });
+    this.panel.addEventListener('toggle', (e) => {
+      if ((e.target as HTMLElement).id === 'p-adv') this.advancedOpen = (e.target as HTMLDetailsElement).open;
     }, true);
-    // Escape in the guide means "not now": play the example.
-    this.dialog.addEventListener('cancel', (e) => {
+    this.panel.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
       e.preventDefault();
-      if (this.mode === 'guide') this.playNow();
+      if (this.helpOpen) this.toggleHelp(false, true);
       else this.close();
     });
-    // However the setup closes. Before any click or key press, the browser can close it
-    // on Escape without a cancel event, so the clean-up can't live in the handler above.
-    this.dialog.addEventListener('close', () => {
-      // Closing the guide, by any route, means it has been seen.
-      if (this.mode === 'guide') markWelcomed();
-      document.documentElement.classList.remove('setup-open');
-      this.onClose();
-    });
+    this.wireDrag();
+    // Whatever happens to the page, what was typed is kept.
+    window.addEventListener('pagehide', () => this.flush());
   }
 
   get isOpen(): boolean {
-    return this.dialog.open;
+    return !this.panel.hidden;
   }
 
-  open(mode: Mode, hasGame = false): void {
-    this.mode = mode;
-    this.hasGame = hasGame;
-    this.draft = draftFrom(SETTINGS);
-    this.step = 0;
-    this.showErrors = false;
-    this.status = '';
-    this.advancedOpen = false;
-    this.render();
-    // The stage behind stands still while the setup covers it (see .setup-open in style.css).
-    document.documentElement.classList.add('setup-open');
-    this.onOpen();
-    this.dialog.showModal();
-    this.dialog.querySelector<HTMLElement>(mode === 'guide' ? '#s-step-title' : '#s-title')?.focus();
+  /** Prizes still missing their name or price: the show can't start until they're done. */
+  incomplete(): number {
+    return this.draft.prizes.filter(isIncomplete).length;
   }
 
-  /** Closes the setup; the dialog's close event does the rest. */
-  private close(): void {
-    this.dialog.close();
+  /** Opens the panel; with `fixFirst`, straight on the first prize that needs finishing. */
+  open(fixFirst = false): void {
+    markWelcomed();
+    this.pane = 'home';
+    this.helpOpen = false;
+    this.priceShown = false;
+    this.touched.clear();
+    const first = this.draft.prizes.findIndex(isIncomplete);
+    if (fixFirst && first >= 0) {
+      this.pane = 'prize';
+      this.prizeIdx = first;
+      this.showAllErrors = true;
+    }
+    this.panel.hidden = false;
+    document.documentElement.classList.add('panel-open');
+    this.render(undefined, true);
+    if (this.pane === 'prize') {
+      const field = missing(this.draft.prizes[first]).name ? 'p-name' : 'p-price';
+      this.panel.querySelector<HTMLElement>(`#${field}`)?.focus();
+    }
+  }
+
+  close(): void {
+    if (!this.isOpen) return;
+    this.flush();
+    this.endTest();
+    this.peek(false);
+    this.panel.hidden = true;
+    this.toast('');
+    document.documentElement.classList.remove('panel-open');
+    this.hooks.closed();
   }
 
   private get t(): Strings['setup'] {
     return stringsFor(this.draft.language).setup;
   }
 
+  // -------------------------------------------------------------- saving
+
+  /**
+   * After every change: the show plays with it at once, and it is stored when
+   * typing pauses. A prize still being written is stored as a draft and the
+   * show keeps the last complete setup.
+   */
+  private commit(now = false): void {
+    if (!this.incomplete()) this.hooks.apply(loadSettings(CONFIG, parseSettings(settingsOf(this.draft))));
+    clearTimeout(this.storeTimer);
+    if (now) this.flush();
+    else this.storeTimer = window.setTimeout(() => this.flush(), STORE_DELAY);
+  }
+
+  private flush(): void {
+    clearTimeout(this.storeTimer);
+    this.storeTimer = 0;
+    const complete = !this.incomplete();
+    const stored = complete ? storeSetup(settingsOf(this.draft)) && storeDraft(null) : storeDraft(this.draft);
+    if (!stored) this.toast(this.t.storageFull);
+  }
+
+  /** Something that can't be taken back by typing: it happens now, and Desfazer brings it back. */
+  private withUndo(message: string, change: () => void): void {
+    this.flush();
+    const before = clone(this.draft);
+    change();
+    this.toast(message, before);
+  }
+
+  private toast(message: string, undo: Draft | null = null): void {
+    clearTimeout(this.toastTimer);
+    this.undoDraft = undo;
+    this.toastEl.innerHTML = message
+      ? `<p>${esc(message)}</p>${undo ? `<button type="button" class="p-link" data-undo>${esc(this.t.undo)}</button>` : ''}`
+      : '';
+    this.toastEl.classList.toggle('on', Boolean(message));
+    this.toastEl.querySelector('[data-undo]')?.addEventListener('click', () => this.undo());
+    if (message) {
+      this.toastTimer = window.setTimeout(() => {
+        // Never pull it away from under the keyboard.
+        if (this.toastEl.contains(document.activeElement)) return;
+        this.toast('');
+      }, UNDO_MS);
+    }
+  }
+
+  private undo(): void {
+    if (!this.undoDraft) return;
+    this.draft = this.undoDraft;
+    this.undoDraft = null;
+    this.toast('');
+    if (this.pane === 'prize' && !this.draft.prizes[this.prizeIdx]) this.pane = 'prizes';
+    this.commit(true);
+    this.render('p-title');
+  }
+
   // -------------------------------------------------------------- input
 
   private onInput(el: HTMLElement, committed: boolean): void {
     const d = this.draft;
-    const value = (el as HTMLInputElement).value;
-    const checked = (el as HTMLInputElement).checked;
-    const prize = el.id.match(/^s-p(\d+)-(name|price|model)$/);
-    if (prize) {
-      const p = d.prizes[Number(prize[1])];
-      d.example.prizes = false;
-      if (prize[2] === 'model') p.model = value as PrizeModel;
-      else p[prize[2] as 'name' | 'price'] = value;
-      // Fixing a field clears its message straight away.
-      if (this.showErrors && !committed) this.refreshErrors();
-      return;
-    }
+    const input = el as HTMLInputElement;
+    const { value, checked } = input;
+    const p = d.prizes[this.prizeIdx];
     switch (el.id) {
-      case 's-edition':
-      case 's-occasion':
-      case 's-farewell': {
+      case 'p-edition':
+      case 'p-occasion':
+      case 'p-farewell': {
+        if (committed) return;
         const key = el.id.slice(2) as 'edition' | 'occasion' | 'farewell';
         d[key] = value;
         d.example[key] = false;
-        return;
+        return this.commit();
       }
-      case 's-credit':
+      case 'p-credit':
         d.showCredit = checked;
-        return;
-      case 's-lang':
+        return this.commit(true);
+      case 'p-lang':
         d.language = value as Language;
         followLanguage(d);
-        return this.render('s-lang');
-      case 's-perround':
-        d.contestantsPerRound = Number(value);
-        return;
-      case 's-final':
+        this.commit(true);
+        return this.render('p-lang');
+      case 'p-final':
         d.final = checked;
-        return this.render('s-final');
-      case 's-wheel':
+        this.commit(true);
+        return this.render('p-final');
+      case 'p-wheel':
         d.wheel = checked;
-        return this.render('s-wheel');
-      case 's-entrants':
+        this.commit(true);
+        return this.render('p-wheel');
+      case 'p-entrants':
         d.wheelEntrants = value as WheelRule;
+        this.commit(true);
+        return this.render('p-entrants');
+      case 'p-name':
+      case 'p-price':
+        if (committed) return;
+        d.example.prizes = false;
+        p[el.id === 'p-name' ? 'name' : 'price'] = value;
+        this.commit();
+        this.refreshErrors();
+        if (el.id === 'p-name') this.previewPrize();
         return;
     }
-    if ((el as HTMLInputElement).name === 'preset' && committed) {
+    if (!committed) return;
+    if (input.name === 'preset') {
       d.preset = value as Preset;
       // A new preset brings its own rules.
       d.bidRule = d.wheel = d.final = undefined;
+      this.commit(true);
       return this.render(el.id);
     }
-    if ((el as HTMLInputElement).name === 'bidRule' && committed) {
+    if (input.name === 'bidRule') {
       d.bidRule = value as BidRule;
+      this.commit(true);
+      return this.render(el.id);
+    }
+    if (input.name === 'stand') {
+      d.example.prizes = false;
+      if (value === 'photo') return;
+      const hadPhoto = p.photo;
+      p.model = value as PrizeModel;
+      if (hadPhoto) {
+        this.withUndo(this.t.prizes.removePhoto, () => delete p.photo);
+      }
+      this.commit(true);
       return this.render(el.id);
     }
   }
 
-  private onAction(action: string, i: number): void {
+  private onAction(action: string, i: number, el: HTMLElement): void {
     const d = this.draft;
+    const t = this.t;
     switch (action) {
-      case 'next':
-        if (STEPS[this.step] === 'prizes' && !this.prizesValid()) return;
-        this.step++;
-        return this.render(undefined, true);
-      case 'back':
-        this.step--;
-        return this.render(undefined, true);
-      case 'save':
-        return this.save();
-      case 'cancel':
+      case 'close':
         return this.close();
-      case 'play-now':
-        return this.playNow();
+      case 'go':
+        return this.go(el.dataset.pane as Pane);
+      case 'back':
+        return this.go(this.pane === 'prize' ? 'prizes' : 'home', this.pane);
+      case 'edit':
+        this.prizeIdx = i;
+        this.priceShown = false;
+        return this.go('prize');
+      case 'help':
+        return this.toggleHelp(!this.helpOpen);
+      case 'copy':
+        return void this.copyAddress();
+      case 'test':
+        return this.startTest();
+      case 'peek':
+        return this.peek(true);
+      case 'reset':
+        return this.withUndo(t.resetDone, () => {
+          clearSetup();
+          storeDraft(null);
+          const example = loadSettings();
+          this.draft = draftFrom(example);
+          this.hooks.apply(example);
+          this.render('p-title');
+        });
       case 'export':
         return this.exportFile();
       case 'import':
         this.fileInput.value = '';
         return this.fileInput.click();
-      case 'reset':
-        return this.reset();
-      case 'add':
+      case 'add': {
         if (d.prizes.length >= MAX_PRIZES) return;
         d.example.prizes = false;
         d.prizes.push({ name: '', price: '', model: 'gift' });
-        return this.render(`s-p${d.prizes.length - 1}-name`);
+        this.prizeIdx = d.prizes.length - 1;
+        this.commit(true);
+        this.go('prize');
+        return this.panel.querySelector<HTMLElement>('#p-name')?.focus();
+      }
       case 'up':
       case 'down': {
         const j = action === 'up' ? i - 1 : i + 1;
         if (j < 0 || j >= d.prizes.length) return;
-        d.example.prizes = false;
-        [d.prizes[i], d.prizes[j]] = [d.prizes[j], d.prizes[i]];
+        this.move(i, j);
         // Stay on the same button of the moved prize, or the other one at the end of the list.
-        const keep = (action === 'up' && j === 0) || (action === 'down' && j === d.prizes.length - 1);
-        return this.render(`s-p${j}-${keep ? (action === 'up' ? 'down' : 'up') : action}`);
+        const edge = (action === 'up' && j === 0) || (action === 'down' && j === d.prizes.length - 1);
+        return this.render(`p-${edge ? (action === 'up' ? 'down' : 'up') : action}-${j}`);
       }
-      case 'remove':
+      case 'remove': {
         if (d.prizes.length <= 1) return;
-        d.example.prizes = false;
-        d.prizes.splice(i, 1);
-        return this.render(d.prizes.length ? `s-p${Math.min(i, d.prizes.length - 1)}-name` : 's-add');
+        const name = d.prizes[this.prizeIdx].name.trim() || t.prizes.number(this.prizeIdx + 1);
+        this.withUndo(t.prizes.removed(name), () => {
+          d.example.prizes = false;
+          d.prizes.splice(this.prizeIdx, 1);
+        });
+        this.commit(true);
+        return this.go('prizes');
+      }
       case 'photo':
-        this.photoFor = i;
         this.photoInput.value = '';
         return this.photoInput.click();
       case 'unphoto':
-        d.example.prizes = false;
-        delete d.prizes[i].photo;
-        return this.render(`s-p${i}-photo`);
+        this.withUndo(t.prizes.removePhoto, () => {
+          d.example.prizes = false;
+          delete d.prizes[this.prizeIdx].photo;
+        });
+        this.commit(true);
+        return this.render('p-photo');
+      case 'reveal':
+        this.priceShown = !this.priceShown;
+        return this.render('p-reveal');
+      case 'fewer':
+      case 'more': {
+        const n = d.contestantsPerRound + (action === 'more' ? 1 : -1);
+        if (n < CONTESTANTS.min || n > CONTESTANTS.max) return;
+        d.contestantsPerRound = n;
+        this.commit(true);
+        return this.render(`p-${action}`);
+      }
     }
+  }
+
+  private go(pane: Pane, from?: Pane): void {
+    if (this.pane === 'prize' && pane !== 'prize' && isIncomplete(this.draft.prizes[this.prizeIdx] ?? { name: 'x', price: '1', model: 'gift' })) {
+      // Leaving a prize unfinished: the list says what's missing.
+      this.showAllErrors = true;
+    }
+    this.pane = pane;
+    this.helpOpen = false;
+    this.touched.clear();
+    // Back on the list or home, the focus goes to the row that was left.
+    const row = from === 'prize' ? `p-edit-${this.prizeIdx}` : from ? `p-go-${from}` : undefined;
+    this.render(row, !row);
+  }
+
+  private move(i: number, j: number): void {
+    const d = this.draft;
+    d.example.prizes = false;
+    const [prize] = d.prizes.splice(i, 1);
+    d.prizes.splice(j, 0, prize);
+    this.commit(true);
+  }
+
+  /** Dragging a prize's row to another place in the list. */
+  private wireDrag(): void {
+    const rowOf = (e: Event) => (e.target as Element).closest<HTMLElement>('.p-prize[data-i]');
+    this.panel.addEventListener('dragstart', (e) => {
+      const row = rowOf(e);
+      if (!row) return;
+      this.dragFrom = Number(row.dataset.i);
+      e.dataTransfer?.setData('text/plain', row.dataset.i!);
+      row.classList.add('dragging');
+    });
+    this.panel.addEventListener('dragover', (e) => {
+      const row = rowOf(e);
+      if (!row || this.dragFrom < 0) return;
+      e.preventDefault();
+      this.panel.querySelectorAll('.p-prize.drop').forEach((r) => r !== row && r.classList.remove('drop'));
+      row.classList.add('drop');
+    });
+    this.panel.addEventListener('drop', (e) => {
+      const row = rowOf(e);
+      if (!row || this.dragFrom < 0) return;
+      e.preventDefault();
+      const to = Number(row.dataset.i);
+      if (to !== this.dragFrom) this.move(this.dragFrom, to);
+      this.dragFrom = -1;
+      this.render(`p-edit-${to}`);
+    });
+    this.panel.addEventListener('dragend', () => {
+      this.dragFrom = -1;
+      this.panel.querySelectorAll('.dragging, .drop').forEach((r) => r.classList.remove('dragging', 'drop'));
+    });
   }
 
   private async takePhoto(): Promise<void> {
     const file = this.photoInput.files?.[0];
-    const i = this.photoFor;
-    if (!file || !this.draft.prizes[i]) return;
+    const p = this.draft.prizes[this.prizeIdx];
+    if (!file || !p) return;
     try {
-      this.draft.prizes[i].photo = await shrinkPhoto(file);
+      p.photo = await shrinkPhoto(file);
       this.draft.example.prizes = false;
-      this.status = '';
+      this.commit(true);
     } catch {
-      this.status = this.t.prizes.photoError;
+      this.toast(this.t.prizes.photoError);
     }
-    this.render(`s-p${i}-photo`);
+    this.render('p-photo');
   }
 
   private async openFile(): Promise<void> {
     const file = this.fileInput.files?.[0];
     if (!file) return;
     const read = readSetupFile(await file.text());
-    if ('error' in read) {
-      this.status = this.t.file[read.error];
-      return this.render();
-    }
-    const opened = { ...SETTINGS, ...read.settings, language: read.settings.language ?? this.draft.language };
-    this.draft = draftFrom({ ...opened, ...this.exampleFill(opened.language, read.settings) });
-    this.status = this.t.file.opened;
-    this.showErrors = false;
-    // In the guide, a file brings everything: go straight to the summary.
-    if (this.mode === 'guide') this.step = STEPS.indexOf('done');
-    this.render(undefined, this.mode === 'guide');
-  }
-
-  /** What a setup file leaves out falls back to the example in its language. */
-  private exampleFill(language: Language, from: Partial<GameConfig>) {
-    const demo = stringsFor(language).demo;
-    return {
-      edition: from.edition ?? demo.edition,
-      occasion: from.occasion ?? demo.occasion,
-      farewell: from.farewell ?? demo.farewell,
-      prizes: from.prizes ?? demo.prizes,
-    };
-  }
-
-  private prizesValid(): boolean {
-    const errors = prizeErrors(this.draft, this.t);
-    if (!errors.size) return true;
-    this.showErrors = true;
-    if (this.mode === 'guide') this.step = STEPS.indexOf('prizes');
-    this.render([...errors.keys()][0]);
-    return false;
-  }
-
-  /** Shows or clears field messages without rebuilding the form, so typing isn't interrupted. */
-  private refreshErrors(): void {
-    const errors = prizeErrors(this.draft, this.t);
-    this.dialog.querySelectorAll<HTMLInputElement>('[data-field]').forEach((input) => {
-      const message = errors.get(input.id);
-      const note = this.dialog.querySelector(`#${input.id}-err`);
-      input.toggleAttribute('aria-invalid', Boolean(message));
-      if (note) note.textContent = message ?? '';
+    if ('error' in read) return this.toast(this.t.file[read.error]);
+    const opened = loadSettings(CONFIG, { ...read.settings, language: read.settings.language ?? this.draft.language });
+    this.withUndo(stringsFor(opened.language).setup.file.opened, () => {
+      this.draft = draftFrom(opened);
     });
-  }
-
-  private save(): void {
-    if (!this.prizesValid()) return;
-    if (!storeSetup(settingsOf(this.draft))) {
-      this.status = this.t.storageFull;
-      return this.render();
-    }
-    markWelcomed();
-    // The game reads its settings when it starts.
-    location.reload();
-  }
-
-  private playNow(): void {
-    this.close();
+    this.commit(true);
+    this.render('p-import');
   }
 
   private exportFile(): void {
-    if (!this.prizesValid()) return;
+    this.flush();
     const blob = new Blob([setupFile(settingsOf(this.draft))], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -441,270 +661,394 @@ export class Setup {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
 
-  /** Two clicks, like a new game, so a slip can't wipe a prepared show. */
-  private reset(): void {
-    if (!this.resetArmed) {
-      this.resetArmed = true;
-      this.resetTimer = window.setTimeout(() => {
-        this.resetArmed = false;
-        if (this.isOpen) this.render();
-      }, 3500);
-      return this.render('s-reset');
+  private toggleHelp(open: boolean, refocus = false): void {
+    this.helpOpen = open;
+    const button = this.panel.querySelector<HTMLElement>('#p-help-btn');
+    const pop = this.panel.querySelector<HTMLElement>('#p-help');
+    button?.setAttribute('aria-expanded', String(open));
+    if (pop) pop.hidden = !open;
+    if (open) pop?.querySelector<HTMLElement>('#p-copy')?.focus();
+    else if (refocus) button?.focus();
+  }
+
+  private async copyAddress(): Promise<void> {
+    const note = this.panel.querySelector('#p-copied');
+    try {
+      await navigator.clipboard.writeText(FEEDBACK);
+      if (note) note.textContent = this.t.help.copied;
+    } catch {
+      // No clipboard (an old browser, or a page not served over https): select it to copy by hand.
+      const address = this.panel.querySelector('#p-address');
+      if (address) getSelection()?.selectAllChildren(address);
     }
-    clearTimeout(this.resetTimer);
-    clearSetup();
-    location.reload();
+  }
+
+  /** Testar som e imagem: the stage full size for a few seconds, with a sound and confetti. */
+  private startTest(): void {
+    document.documentElement.classList.add('panel-testing');
+    this.hooks.test();
+    const end = () => this.endTest(true);
+    this.testTimer = window.setTimeout(end, TEST_MS);
+    // Any key or click ends it early.
+    setTimeout(() => {
+      window.addEventListener('keydown', end, { once: true });
+      window.addEventListener('pointerdown', end, { once: true });
+    });
+  }
+
+  private endTest(refocus = false): void {
+    if (!document.documentElement.classList.contains('panel-testing')) return;
+    clearTimeout(this.testTimer);
+    document.documentElement.classList.remove('panel-testing');
+    if (refocus) this.panel.querySelector<HTMLElement>('#p-test')?.focus();
+  }
+
+  /** On a phone the panel fills the screen: this shows the stage, with a button back. */
+  private peek(on: boolean): void {
+    document.documentElement.classList.toggle('panel-peek', on);
+    this.peekBack.hidden = !on;
+    this.peekBack.textContent = this.t.backToPanel;
+    if (on) this.peekBack.focus();
+    else if (this.isOpen) this.panel.querySelector<HTMLElement>('#p-peek')?.focus();
+  }
+
+  // ------------------------------------------------------------ preview
+
+  /** The stage follows what is being edited. */
+  private onFocus(el: HTMLElement): void {
+    if (this.pane === 'event') {
+      if (el.id === 'p-farewell') return this.hooks.preview({ kind: 'farewell' });
+      const line = el.id === 'p-edition' ? 'edition' : el.id === 'p-occasion' ? 'occasion' : undefined;
+      return this.hooks.preview({ kind: 'title', line });
+    }
+    if (this.pane === 'prizes') {
+      const row = el.closest<HTMLElement>('.p-prize[data-i]');
+      if (row) this.previewPrize(Number(row.dataset.i));
+    }
+  }
+
+  private previewPane(): void {
+    if (this.pane === 'rules') return this.hooks.preview({ kind: 'order' });
+    if (this.pane === 'prizes') return this.previewPrize(0);
+    if (this.pane === 'prize') return this.previewPrize();
+    this.hooks.preview({ kind: 'title' });
+  }
+
+  private previewPrize(i = this.prizeIdx): void {
+    const p = this.draft.prizes[i];
+    if (!p) return;
+    // The banner the show itself will use for this round.
+    const game = stringsFor(this.draft.language);
+    const label = rulesOf(this.draft).final && i === this.draft.prizes.length - 1 ? game.final : game.prizeNumber(i + 1);
+    this.hooks.preview({ kind: 'prize', prize: { model: p.model, photo: p.photo }, name: p.name.trim(), label });
+  }
+
+  private roundLabel(i: number): string {
+    const t = this.t.prizes;
+    return rulesOf(this.draft).final && i === this.draft.prizes.length - 1 ? t.finalLabel : t.round(i + 1);
   }
 
   // ------------------------------------------------------------- render
 
-  /** Rebuilds the form, then puts the focus back where it was (or on `focus`). */
-  private render(focus?: string, stepChanged = false): void {
-    const keep = focus ?? (document.activeElement as HTMLElement | null)?.id;
-    const scroll = this.dialog.querySelector('.s-body')?.scrollTop ?? 0;
-    this.dialog.lang = this.draft.language;
-    this.dialog.innerHTML = this.view();
-    const body = this.dialog.querySelector('.s-body');
-    if (body && !stepChanged) body.scrollTop = scroll;
-    if (this.showErrors) this.refreshErrors();
-    const target = stepChanged ? this.dialog.querySelector<HTMLElement>('#s-step-title') : keep ? this.dialog.querySelector<HTMLElement>(`#${keep}`) : null;
+  /** Shows or clears the messages of the prize being edited without rebuilding it, so typing isn't interrupted. */
+  private refreshErrors(): void {
+    const p = this.draft.prizes[this.prizeIdx];
+    if (this.pane !== 'prize' || !p) return;
+    const m = missing(p);
+    const t = this.t.prizes;
+    for (const [id, bad, message] of [['p-name', m.name, t.nameError], ['p-price', m.price, t.priceError]] as const) {
+      const show = bad && (this.showAllErrors || this.touched.has(id));
+      const input = this.panel.querySelector(`#${id}`);
+      const note = this.panel.querySelector(`#${id}-err`);
+      if (show) input?.setAttribute('aria-invalid', 'true');
+      else input?.removeAttribute('aria-invalid');
+      if (note) note.textContent = show ? message : '';
+    }
+  }
+
+  /** Rebuilds the panel, then puts the focus back where it was (or on `focus`). */
+  private render(focus?: string, toTitle = false): void {
+    const keep = focus ?? (this.panel.contains(document.activeElement) ? document.activeElement?.id : undefined);
+    const body = this.main.querySelector('.p-body');
+    const scroll = toTitle ? 0 : body?.scrollTop ?? 0;
+    this.panel.lang = this.draft.language;
+    this.main.innerHTML = this.view();
+    const next = this.main.querySelector<HTMLElement>('.p-body');
+    if (next) {
+      next.scrollTop = scroll;
+      this.watchScroll(next);
+    }
+    this.refreshErrors();
+    const target = toTitle ? this.main.querySelector<HTMLElement>('#p-title') : keep ? this.main.querySelector<HTMLElement>(`#${keep}`) : null;
     target?.focus({ preventScroll: true });
-    // Keep the field and its label clear of the header and the buttons.
-    target?.closest('.s-field, .s-check, .s-card, .s-section')?.scrollIntoView({ block: target.id === 's-step-title' ? 'start' : 'nearest' });
+    target?.closest('.p-field, .p-check, .p-card, .p-prize, .p-row')?.scrollIntoView({ block: 'nearest' });
+    if (this.pane === 'prize') void this.loadThumbs();
+    this.previewPane();
+  }
+
+  /** Shadows at the edges say there is more to scroll (macOS hides scroll bars). */
+  private watchScroll(body: HTMLElement): void {
+    const update = () => {
+      body.classList.toggle('more-above', body.scrollTop > 2);
+      body.classList.toggle('more-below', body.scrollTop + body.clientHeight < body.scrollHeight - 2);
+    };
+    body.addEventListener('scroll', update, { passive: true });
+    // The content grows too (Afinar as regras opening, an error appearing), not only the panel.
+    this.scrollWatch?.disconnect();
+    this.scrollWatch = new ResizeObserver(update);
+    this.scrollWatch.observe(body);
+    for (const child of body.children) this.scrollWatch.observe(child);
+    update();
+  }
+
+  private async loadThumbs(): Promise<void> {
+    if (Object.keys(this.thumbs).length) return;
+    this.thumbs = await modelThumbs(MODELS);
+    if (this.pane !== 'prize') return;
+    for (const m of MODELS) {
+      const img = this.panel.querySelector<HTMLImageElement>(`#p-thumb-${m}`);
+      if (img && this.thumbs[m]) img.src = this.thumbs[m]!;
+    }
   }
 
   private view(): string {
     const t = this.t;
-    const guide = this.mode === 'guide';
-    const step = STEPS[this.step];
-    const sections = guide ? [this.section(step)] : (['event', 'rules', 'prizes'] as Step[]).map((s) => this.section(s));
-    const intro = guide ? t.welcome : t.editIntro;
-    const stepper = guide
-      ? `<ol class="s-steps" aria-label="${esc(t.steps)}">${STEPS.map(
-          (s, i) => `<li${i === this.step ? ' aria-current="step"' : ''} class="${i < this.step ? 'done' : ''}">${esc(this.stepTitle(s))}</li>`,
-        ).join('')}</ol>`
-      : '';
-    return `
-      <form novalidate>
-        <div class="s-head">
-          <h2 id="s-title" tabindex="-1">${esc(t.title)}</h2>
-          <p>${esc(intro)}</p>
-          ${stepper}
-        </div>
-        <div class="s-body">
-          ${this.hasGame && !guide ? `<p class="s-note">${esc(t.gameInProgress)}</p>` : ''}
-          ${sections.join('')}
-          ${guide ? '' : this.fileSection()}
-          <p class="s-status" role="status">${esc(this.status)}</p>
-        </div>
-        <div class="s-foot">${guide ? this.guideButtons() : this.editButtons()}</div>
-      </form>`;
-  }
-
-  private stepTitle(step: Step): string {
-    const t = this.t;
-    return step === 'event' ? t.event.title : step === 'rules' ? t.rules.title : step === 'prizes' ? t.prizes.title : t.done.title;
-  }
-
-  private section(step: Step): string {
-    const guide = this.mode === 'guide';
-    const heading = guide
-      ? `<p class="s-eyebrow">${esc(this.t.stepOf(this.step + 1, STEPS.length))}</p><h3 id="s-step-title" tabindex="-1">${esc(this.stepTitle(step))}</h3>`
-      : `<h3>${esc(this.stepTitle(step))}</h3>`;
+    const titles: Record<Exclude<Pane, 'home' | 'prize'>, string> = {
+      event: t.event.title,
+      rules: t.rules.title,
+      prizes: t.prizes.title,
+      file: t.file.title,
+    };
+    const p = this.draft.prizes[this.prizeIdx];
+    const title =
+      this.pane === 'home' ? t.title : this.pane === 'prize' ? p?.name.trim() || t.prizes.number(this.prizeIdx + 1) : titles[this.pane];
+    const back =
+      this.pane === 'home'
+        ? ''
+        : `<button type="button" class="p-back" id="p-back" data-do="back" aria-label="${esc(t.back)}">${icon('back')}</button>`;
     const body =
-      step === 'event' ? this.eventFields() : step === 'rules' ? this.rulesFields() : step === 'prizes' ? this.prizeFields() : this.summary();
-    return `<section class="s-section s-${step}">${heading}${body}</section>`;
+      this.pane === 'home' ? this.home()
+      : this.pane === 'event' ? this.eventPane()
+      : this.pane === 'rules' ? this.rulesPane()
+      : this.pane === 'prizes' ? this.prizesPane()
+      : this.pane === 'prize' ? this.prizePane()
+      : this.filePane();
+    return `
+      <header class="p-head">
+        ${back}
+        <h2 id="p-title" tabindex="-1">${esc(title)}</h2>
+        <button type="button" class="p-ghost p-peek" id="p-peek" data-do="peek">${icon('eye')}<span class="p-peek-text">${esc(t.viewStage)}</span></button>
+        <button type="button" class="p-done" id="p-done" data-do="close">${esc(t.done)}</button>
+      </header>
+      <form class="p-body" novalidate>${body}</form>
+      ${this.pane === 'home' ? this.footer() : ''}`;
+  }
+
+  private home(): string {
+    const { t, draft: d } = this;
+    const game = this.hooks.game();
+    const incomplete = this.incomplete();
+    const row = (pane: Pane, iconName: keyof typeof ICONS, title: string, summary: string, issue = '') => `
+      <li><button type="button" class="p-row" id="p-go-${pane}" data-do="go" data-pane="${pane}">
+        ${icon(iconName)}
+        <span class="p-row-text"><b>${esc(title)}</b><small>${esc(summary)}</small>${issue ? `<small class="p-issue">${esc(issue)}</small>` : ''}</span>
+        ${icon('next')}
+      </button></li>`;
+    const event = [d.edition, d.occasion].map((s) => s.trim()).filter(Boolean);
+    return `
+      <p class="p-lede">${esc(t.autosave)}</p>
+      ${game === 'kept' ? `<p class="p-note">${esc(t.gameKept)}</p>` : game === 'lost' ? `<p class="p-note warn">${esc(t.gameLost)}</p>` : ''}
+      <ul class="p-rows">
+        ${row('event', 'event', t.event.title, t.summaries.event(event))}
+        ${row('rules', 'rules', t.rules.title, t.summaries.rules(t.rules.presets[d.preset][0], d.contestantsPerRound))}
+        ${row('prizes', 'prizes', t.prizes.title, t.summaries.prizes(d.prizes.length, rulesOf(d).final), incomplete ? t.incomplete(incomplete) : '')}
+        ${row('file', 'file', t.file.title, t.summaries.file)}
+      </ul>
+      <div class="p-test-box">
+        <button type="button" class="p-ghost" id="p-test" data-do="test" aria-describedby="p-test-hint">${icon('test')}${esc(t.test)}</button>
+        <p class="p-hint" id="p-test-hint">${esc(t.testHint)}</p>
+      </div>`;
+  }
+
+  private footer(): string {
+    const t = this.t;
+    const anchor = this.draft.language.startsWith('pt') ? '#como-usar' : '#run-it-at-your-event';
+    return `
+      <footer class="p-foot">
+        <div class="p-help-wrap">
+          <button type="button" class="p-link" id="p-help-btn" data-do="help" aria-expanded="${this.helpOpen}" aria-controls="p-help">${esc(t.help.open)}</button>
+          <div class="p-pop" id="p-help" role="group" aria-labelledby="p-help-title"${this.helpOpen ? '' : ' hidden'}>
+            <h3 id="p-help-title">${esc(t.help.title)}</h3>
+            <p>${esc(t.help.text)}</p>
+            <div class="p-copy">
+              <span id="p-address">${FEEDBACK}</span>
+              <button type="button" class="p-btn small" id="p-copy" data-do="copy">${esc(t.help.copy)}</button>
+            </div>
+            <p class="p-hint" id="p-copied" role="status"></p>
+            <a href="${GUIDE}${anchor}" target="_blank" rel="noopener">${esc(t.help.guide)}<span aria-hidden="true"> ↗</span></a>
+          </div>
+        </div>
+        <button type="button" class="p-link muted" id="p-reset" data-do="reset">${esc(t.reset)}</button>
+      </footer>`;
   }
 
   private field(id: string, label: string, value: string, hint = '', attrs = ''): string {
-    return `<div class="s-field">
+    return `<div class="p-field">
       <label for="${id}">${esc(label)}</label>
       <input id="${id}" value="${esc(value)}" ${hint ? `aria-describedby="${id}-hint"` : ''} ${attrs} />
-      ${hint ? `<p class="s-hint" id="${id}-hint">${esc(hint)}</p>` : ''}
+      ${hint ? `<p class="p-hint" id="${id}-hint">${esc(hint)}</p>` : ''}
     </div>`;
   }
 
-  private eventFields(): string {
+  private eventPane(): string {
     const { t, draft: d } = this;
     const languages = LANGUAGES.map(
       (l) => `<option value="${l.code}"${l.code === d.language ? ' selected' : ''}>${esc(l.name)}${l.beta ? ` (${t.beta})` : ''}</option>`,
     ).join('');
-    const guide = this.mode === 'guide';
     return `
-      <div class="s-field">
-        <label for="s-lang">${esc(t.language)}</label>
-        <select id="s-lang">${languages}</select>
+      ${this.field('p-edition', t.event.edition, d.edition, t.event.editionHint, 'maxlength="80" autocomplete="off"')}
+      ${this.field('p-occasion', t.event.occasion, d.occasion, t.event.occasionHint, 'maxlength="80" autocomplete="off"')}
+      ${this.field('p-farewell', t.event.farewell, d.farewell, t.event.farewellHint, 'maxlength="80" autocomplete="off"')}
+      <hr />
+      <div class="p-field">
+        <label for="p-lang">${esc(t.language)}</label>
+        <select id="p-lang">${languages}</select>
       </div>
-      ${this.field('s-edition', t.event.edition, d.edition, t.event.editionHint, 'maxlength="80" autocomplete="off"')}
-      ${this.field('s-occasion', t.event.occasion, d.occasion, t.event.occasionHint, 'maxlength="80" autocomplete="off"')}
-      ${this.field('s-farewell', t.event.farewell, d.farewell, t.event.farewellHint, 'maxlength="80" autocomplete="off"')}
-      <label class="s-check"><input type="checkbox" id="s-credit"${d.showCredit ? ' checked' : ''} /> ${esc(t.event.credit)}</label>
-      ${
-        guide
-          ? `<div class="s-aside">
-              <p>${esc(t.file.importHint)}</p>
-              <button type="button" class="s-btn ghost" data-do="import">${esc(t.file.import)}</button>
-            </div>`
-          : ''
-      }`;
+      <label class="p-check"><input type="checkbox" id="p-credit"${d.showCredit ? ' checked' : ''} /> ${esc(t.event.credit)}</label>`;
   }
 
-  private rulesFields(): string {
+  private rulesPane(): string {
     const { t, draft: d } = this;
     const presets = PRESET_IDS.map((id) => {
       const [name, hint] = t.rules.presets[id];
-      return `<label class="s-card">
-        <input type="radio" name="preset" id="s-preset-${id}" value="${id}"${d.preset === id ? ' checked' : ''} aria-describedby="s-preset-${id}-hint" />
-        <span><b>${esc(name)}</b><small id="s-preset-${id}-hint">${esc(hint)}</small></span>
+      return `<label class="p-card">
+        <input type="radio" name="preset" id="p-preset-${id}" value="${id}"${d.preset === id ? ' checked' : ''} aria-describedby="p-preset-${id}-hint" />
+        <span><b>${esc(name)}</b><small id="p-preset-${id}-hint">${esc(hint)}</small></span>
       </label>`;
     }).join('');
     const rules = chosen(d);
     const resolved = rulesOf(d);
-    const perRound = Array.from({ length: CONTESTANTS.max - CONTESTANTS.min + 1 }, (_, i) => CONTESTANTS.min + i)
-      .map((n) => `<option${n === d.contestantsPerRound ? ' selected' : ''}>${n}</option>`)
-      .join('');
+    const n = d.contestantsPerRound;
     const bidRules = (['under', 'closest'] as BidRule[])
-      .map(
-        (r) => `<label class="s-check"><input type="radio" name="bidRule" id="s-bid-${r}" value="${r}"${rules.bidRule === r ? ' checked' : ''} /> ${esc(t.rules[r])}</label>`,
-      )
+      .map((r) => `<label class="p-check"><input type="radio" name="bidRule" id="p-bid-${r}" value="${r}"${rules.bidRule === r ? ' checked' : ''} /> ${esc(t.rules[r])}</label>`)
       .join('');
     const entrants = WHEEL_RULES.map(
       (r) => `<option value="${r}"${d.wheelEntrants === r ? ' selected' : ''}>${esc(t.rules.entrants[r])}</option>`,
     ).join('');
-    const finalNote = rules.final && !resolved.final ? `<p class="s-note">${esc(t.rules.finalNeeds(rules.wheel ? 2 : 3))}</p>` : '';
+    const finalNote = rules.final && !resolved.final ? `<p class="p-note">${esc(t.rules.finalNeeds(rules.wheel ? 2 : 3))}</p>` : '';
     return `
-      <fieldset class="s-cards">
+      <fieldset class="p-cards">
         <legend>${esc(t.rules.legend)}</legend>
         ${presets}
       </fieldset>
       ${finalNote}
-      <details id="s-adv"${this.advancedOpen ? ' open' : ''}>
-        <summary>${esc(t.rules.advanced)}</summary>
-        <div class="s-field">
-          <label for="s-perround">${esc(t.rules.perRound)}</label>
-          <select id="s-perround">${perRound}</select>
+      <div class="p-stepper-row">
+        <span id="p-perround-label">${esc(t.rules.perRound)}</span>
+        <div class="p-stepper" role="group" aria-labelledby="p-perround-label">
+          <button type="button" id="p-fewer" data-do="fewer" aria-label="${esc(t.rules.fewer)}"${n <= CONTESTANTS.min ? ' disabled' : ''}>−</button>
+          <output aria-live="polite">${n}</output>
+          <button type="button" id="p-more" data-do="more" aria-label="${esc(t.rules.more)}"${n >= CONTESTANTS.max ? ' disabled' : ''}>+</button>
         </div>
-        <fieldset class="s-group">
+      </div>
+      <details id="p-adv"${this.advancedOpen ? ' open' : ''}>
+        <summary>${esc(t.rules.advanced)}</summary>
+        <fieldset class="p-group">
           <legend>${esc(t.rules.bidRule)}</legend>
           ${bidRules}
         </fieldset>
-        <label class="s-check"><input type="checkbox" id="s-final"${rules.final ? ' checked' : ''} /> ${esc(t.rules.final)}</label>
-        <label class="s-check"><input type="checkbox" id="s-wheel"${rules.wheel && rules.final ? ' checked' : ''}${rules.final ? '' : ' disabled'} /> ${esc(t.rules.wheel)}</label>
-        <div class="s-field">
-          <label for="s-entrants">${esc(t.rules.wheelEntrants)}</label>
-          <select id="s-entrants"${rules.wheel && rules.final ? '' : ' disabled'}>${entrants}</select>
+        <label class="p-check"><input type="checkbox" id="p-final"${rules.final ? ' checked' : ''} /> ${esc(t.rules.final)}</label>
+        <label class="p-check"><input type="checkbox" id="p-wheel"${rules.wheel && rules.final ? ' checked' : ''}${rules.final ? '' : ' disabled'} /> ${esc(t.rules.wheel)}</label>
+        <div class="p-field">
+          <label for="p-entrants">${esc(t.rules.wheelEntrants)}</label>
+          <select id="p-entrants"${rules.wheel && rules.final ? '' : ' disabled'}>${entrants}</select>
         </div>
       </details>`;
   }
 
-  private prizeFields(): string {
+  private prizesPane(): string {
     const { t, draft: d } = this;
-    const final = rulesOf(d).final;
     const last = d.prizes.length - 1;
     const rows = d.prizes.map((p, i) => {
-      const id = `s-p${i}`;
-      const label = `${t.prizes.number(i + 1)}${final && i === last ? ` · ${t.prizes.finalLabel}` : ''}`;
       const who = p.name.trim() || t.prizes.number(i + 1);
-      const models = MODELS.map((m) => `<option value="${m}"${p.model === m ? ' selected' : ''}>${esc(t.prizes.models[m])}</option>`).join('');
-      return `<li>
-        <fieldset class="s-prize">
-          <legend>${esc(label)}</legend>
-          <div class="s-row">
-            <div class="s-field s-grow">
-              <label for="${id}-name">${esc(t.prizes.name)}</label>
-              <input id="${id}-name" data-field value="${esc(p.name)}" maxlength="60" autocomplete="off" aria-describedby="${id}-name-err" />
-              <p class="s-error" id="${id}-name-err"></p>
-            </div>
-            <div class="s-field s-price">
-              <label for="${id}-price">${esc(t.prizes.price)}</label>
-              <input id="${id}-price" data-field value="${esc(p.price)}" inputmode="decimal" autocomplete="off" aria-describedby="${id}-price-err" />
-              <p class="s-error" id="${id}-price-err"></p>
-            </div>
-          </div>
-          <div class="s-row">
-            <div class="s-field s-grow">
-              <label for="${id}-model">${esc(t.prizes.model)}</label>
-              <select id="${id}-model">${models}</select>
-            </div>
-            <div class="s-photo">
-              ${p.photo ? `<img src="${p.photo}" alt="" />` : ''}
-              <button type="button" class="s-btn ghost small" id="${id}-photo" data-do="photo" data-i="${i}" aria-describedby="s-photo-hint">${esc(p.photo ? t.prizes.changePhoto : t.prizes.addPhoto)}</button>
-              ${p.photo ? `<button type="button" class="s-btn link small" id="${id}-unphoto" data-do="unphoto" data-i="${i}" aria-label="${esc(`${t.prizes.removePhoto}: ${who}`)}">${esc(t.prizes.removePhoto)}</button>` : ''}
-            </div>
-          </div>
-          <div class="s-order">
-            <button type="button" class="s-btn link small" id="${id}-up" data-do="up" data-i="${i}"${i === 0 ? ' disabled' : ''} aria-label="${esc(`${t.prizes.moveUp}: ${who}`)}">↑ ${esc(t.prizes.moveUp)}</button>
-            <button type="button" class="s-btn link small" id="${id}-down" data-do="down" data-i="${i}"${i === last ? ' disabled' : ''} aria-label="${esc(`${t.prizes.moveDown}: ${who}`)}">↓ ${esc(t.prizes.moveDown)}</button>
-            <button type="button" class="s-btn link small" id="${id}-remove" data-do="remove" data-i="${i}"${d.prizes.length <= 1 ? ' disabled' : ''} aria-label="${esc(`${t.prizes.remove}: ${who}`)}">${esc(t.prizes.remove)}</button>
-          </div>
-        </fieldset>
+      const m = missing(p);
+      const issue = m.name ? t.prizes.noName : m.price ? t.prizes.noPrice : '';
+      const thumb = p.photo ? `<img src="${p.photo}" alt="" />` : `<span class="p-thumb-model">${esc(t.prizes.models[p.model])}</span>`;
+      return `<li class="p-prize${issue ? ' bad' : ''}" data-i="${i}" draggable="true">
+        <span class="p-grip" aria-hidden="true">${icon('grip')}</span>
+        <span class="p-thumb" aria-hidden="true">${thumb}</span>
+        <button type="button" class="p-prize-edit" id="p-edit-${i}" data-do="edit" data-i="${i}">
+          <b>${esc(who)}</b>
+          <small>${esc(this.roundLabel(i))} · ${issue ? `<span class="p-issue">${esc(issue)}</span>` : '€ ••••'}</small>
+        </button>
+        <span class="p-order">
+          <button type="button" id="p-up-${i}" data-do="up" data-i="${i}"${i === 0 ? ' disabled' : ''} aria-label="${esc(`${t.prizes.moveUp}: ${who}`)}">${icon('up')}</button>
+          <button type="button" id="p-down-${i}" data-do="down" data-i="${i}"${i === last ? ' disabled' : ''} aria-label="${esc(`${t.prizes.moveDown}: ${who}`)}">${icon('down')}</button>
+        </span>
       </li>`;
     }).join('');
     const full = d.prizes.length >= MAX_PRIZES;
     return `
-      <p class="s-secret">${esc(t.prizes.secret)}</p>
-      <p>${esc(t.prizes.intro)}${final ? ` ${esc(t.prizes.finalNote)}` : ''}</p>
-      <p class="s-hint" id="s-photo-hint">${esc(t.prizes.photoHint)}</p>
-      <ol class="s-prizes">${rows}</ol>
-      <button type="button" class="s-btn ghost" id="s-add" data-do="add"${full ? ' disabled aria-describedby="s-max"' : ''}>+ ${esc(t.prizes.add)}</button>
-      ${full ? `<p class="s-hint" id="s-max">${esc(t.prizes.max(MAX_PRIZES))}</p>` : ''}`;
+      <p class="p-secret">${esc(t.prizes.secret)}</p>
+      <p class="p-hint">${esc(t.prizes.intro)}</p>
+      <ol class="p-prizes">${rows}</ol>
+      <button type="button" class="p-add" id="p-add" data-do="add"${full ? ' disabled aria-describedby="p-max"' : ''}>${icon('plus')}${esc(t.prizes.add)}</button>
+      ${full ? `<p class="p-hint" id="p-max">${esc(t.prizes.max(MAX_PRIZES))}</p>` : ''}`;
   }
 
-  private summary(): string {
+  private prizePane(): string {
     const { t, draft: d } = this;
-    const language = LANGUAGES.find((l) => l.code === d.language)!.name;
-    const event = [d.edition, d.occasion].filter((s) => s.trim()).join(' · ') || '—';
+    const p = d.prizes[this.prizeIdx];
+    if (!p) return '';
+    const tile = (value: string, label: string, img: string, checked: boolean) => `
+      <label class="p-tile">
+        <input type="radio" name="stand" id="p-stand-${value}" value="${value}"${checked ? ' checked' : ''} />
+        <span class="p-tile-img">${img}</span>
+        <span>${esc(label)}</span>
+      </label>`;
+    const photoTile = p.photo
+      ? tile('photo', t.prizes.photo, `<img src="${p.photo}" alt="" />`, true)
+      : `<button type="button" class="p-tile add" id="p-photo" data-do="photo"><span class="p-tile-img">${icon('plus')}</span><span>${esc(t.prizes.photo)}</span></button>`;
+    const models = MODELS.map((m) =>
+      tile(m, t.prizes.models[m], `<img id="p-thumb-${m}" alt=""${this.thumbs[m] ? ` src="${this.thumbs[m]}"` : ''} />`, !p.photo && p.model === m),
+    ).join('');
+    const photoActions = p.photo
+      ? `<div class="p-photo-actions">
+          <button type="button" class="p-link" id="p-photo" data-do="photo">${esc(t.prizes.changePhoto)}</button>
+          <button type="button" class="p-link" id="p-unphoto" data-do="unphoto">${esc(t.prizes.removePhoto)}</button>
+        </div>`
+      : '';
     return `
-      <p>${esc(t.done.intro)}</p>
-      <dl class="s-summary">
-        <dt>${esc(t.done.summaryEvent)}</dt><dd>${esc(event)}</dd>
-        <dt>${esc(t.done.summaryRules)}</dt><dd>${esc(t.rules.presets[d.preset][0])}</dd>
-        <dt>${esc(t.done.summaryPrizes)}</dt><dd>${esc(t.done.prizeCount(d.prizes.length))}</dd>
-        <dt>${esc(t.done.summaryLanguage)}</dt><dd>${esc(language)}</dd>
-      </dl>
-      <div class="s-aside">
-        <p>${esc(t.file.exportHint)}</p>
-        <button type="button" class="s-btn ghost" data-do="export">${esc(t.file.export)}</button>
+      <div class="p-field">
+        <label for="p-name">${esc(t.prizes.name)}</label>
+        <input id="p-name" value="${esc(p.name)}" maxlength="60" autocomplete="off" aria-describedby="p-name-err" />
+        <p class="p-error" id="p-name-err"></p>
+      </div>
+      <div class="p-field">
+        <label for="p-price">${esc(t.prizes.price)}</label>
+        <div class="p-price">
+          <input id="p-price" value="${esc(p.price)}" inputmode="decimal" autocomplete="off" spellcheck="false" class="${this.priceShown ? '' : 'masked'}" aria-describedby="p-price-err p-price-hint" />
+          <button type="button" class="p-ghost" id="p-reveal" data-do="reveal" aria-pressed="${this.priceShown}">${esc(this.priceShown ? t.prizes.hide : t.prizes.show)}</button>
+        </div>
+        <p class="p-error" id="p-price-err"></p>
+        <p class="p-hint" id="p-price-hint">${esc(t.prizes.priceHidden)}</p>
+      </div>
+      <fieldset class="p-stand">
+        <legend>${esc(t.prizes.stand)}</legend>
+        <div class="p-tiles">${photoTile}${models}</div>
+        ${photoActions}
+        <p class="p-hint">${esc(t.prizes.standHint)}</p>
+      </fieldset>
+      <button type="button" class="p-link danger" id="p-remove" data-do="remove"${d.prizes.length <= 1 ? ' disabled' : ''}>${esc(t.prizes.remove)}</button>`;
+  }
+
+  private filePane(): string {
+    const t = this.t;
+    return `
+      <p>${esc(t.file.intro)}</p>
+      <div class="p-file-actions">
+        <button type="button" class="p-btn" id="p-export" data-do="export">${esc(t.file.export)}</button>
+        <button type="button" class="p-ghost" id="p-import" data-do="import" aria-describedby="p-import-hint">${esc(t.file.import)}</button>
+        <p class="p-hint" id="p-import-hint">${esc(t.file.importHint)}</p>
       </div>`;
-  }
-
-  private fileSection(): string {
-    const t = this.t;
-    return `<section class="s-section s-file">
-      <h3>${esc(t.file.title)}</h3>
-      <div class="s-aside">
-        <p>${esc(t.file.exportHint)}</p>
-        <button type="button" class="s-btn ghost" data-do="export">${esc(t.file.export)}</button>
-      </div>
-      <div class="s-aside">
-        <p>${esc(t.file.importHint)}</p>
-        <button type="button" class="s-btn ghost" data-do="import">${esc(t.file.import)}</button>
-      </div>
-      <p><a href="${FEEDBACK}">${esc(t.help)}</a></p>
-    </section>`;
-  }
-
-  private guideButtons(): string {
-    const t = this.t;
-    const step = STEPS[this.step];
-    const left =
-      this.step === 0
-        ? `<button type="button" class="s-btn link" data-do="play-now" aria-describedby="s-play-hint">${esc(t.playNow)}</button>
-           <span class="s-hint" id="s-play-hint">${esc(t.playNowHint)}</span>`
-        : `<button type="button" class="s-btn ghost" data-do="back">${esc(t.back)}</button>`;
-    const right =
-      step === 'done'
-        ? `<button type="button" class="s-btn" data-do="save">${esc(t.done.start)}</button>`
-        : `<button type="button" class="s-btn" data-do="next">${esc(t.next)}</button>`;
-    return `<div class="s-left">${left}</div><a class="s-help" href="${FEEDBACK}">${esc(t.help)}</a>${right}`;
-  }
-
-  private editButtons(): string {
-    const t = this.t;
-    return `<div class="s-left">
-        <button type="button" class="s-btn link" id="s-reset" data-do="reset">${esc(this.resetArmed ? t.resetConfirm : t.reset)}</button>
-      </div>
-      <button type="button" class="s-btn ghost" data-do="cancel">${esc(t.cancel)}</button>
-      <button type="button" class="s-btn" data-do="save">${esc(t.save)}</button>`;
   }
 }

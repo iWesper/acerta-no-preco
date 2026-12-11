@@ -4,12 +4,13 @@ import '@fontsource/bungee/400.css';
 import './style.css';
 import { Confetti } from './confetti';
 import { bidWinner, closestWinners, parseBid, rankWheel, wheelScore, wheelSeats, type WheelEntry } from './game';
-import { hasStoredSetup, RULES, SETTINGS } from './settings';
+import { applySettings, RULES, SETTINGS } from './settings';
 import { startOffline, type Offline } from './offline';
-import { Setup, wasWelcomed } from './setup';
+import { showMinutes } from './rules';
+import { Setup, wasWelcomed, type Preview } from './setup';
 import { Sfx } from './sfx';
 import { Stage } from './stage';
-import { STRINGS as T } from './strings';
+import { followLanguage, STRINGS as T } from './strings';
 
 // ------------------------------------------------------------------ state
 
@@ -52,14 +53,37 @@ interface State {
   setup?: string;
 }
 
-const PER_ROUND = SETTINGS.contestantsPerRound;
+// What the game is played with, worked out from the settings (again whenever Personalizar changes them).
+let PER_ROUND = 0;
 /** Prizes played as normal rounds; with a final, the last prize is kept for it. */
-const NORMAL = SETTINGS.prizes.length - (RULES.final ? 1 : 0);
+let NORMAL = 0;
 /** The Montra Final's round, or -1 when this game has none. */
-const FINAL = RULES.final ? SETTINGS.prizes.length - 1 : -1;
-const SETUP_SIGNATURE = JSON.stringify({ rules: RULES, prizes: SETTINGS.prizes.length, perRound: PER_ROUND });
-const PRICES = SETTINGS.prizes.map((p) => Math.round(p.price * 100));
+let FINAL = -1;
+/** The rules and prizes a game was started with: a saved game only carries on with the same ones. */
+let SETUP_SIGNATURE = '';
+let PRICES: number[] = [];
+/** The steps of the show, as the trail at the top shows them. */
+let STEPS: string[] = [];
 const SAVE_KEY = 'acerta-no-preco';
+
+function derive(): void {
+  PER_ROUND = SETTINGS.contestantsPerRound;
+  NORMAL = SETTINGS.prizes.length - (RULES.final ? 1 : 0);
+  FINAL = RULES.final ? SETTINGS.prizes.length - 1 : -1;
+  PRICES = SETTINGS.prizes.map((p) => Math.round(p.price * 100));
+  SETUP_SIGNATURE = JSON.stringify({
+    rules: RULES,
+    perRound: PER_ROUND,
+    entrants: SETTINGS.wheelEntrants,
+    prizes: SETTINGS.prizes.map((p) => [p.name, p.price]),
+  });
+  STEPS = [
+    ...SETTINGS.prizes.slice(0, NORMAL).map((_, i) => T.prizeNumber(i + 1)),
+    ...(RULES.wheel ? [T.wheel] : []),
+    ...(RULES.final ? [T.final] : []),
+  ];
+}
+derive();
 
 const newRound = (playerIds: number[]): RoundState => ({ step: 'names', playerIds, bids: [], winnerId: null });
 const newWheel = (order: number[]): WheelState => ({
@@ -92,8 +116,23 @@ function loadSave(): State | null {
   }
 }
 
+/** Whether a game is waiting in this browser: none, one that can carry on, or one the setup has changed under. */
+function savedGame(): 'none' | 'kept' | 'lost' {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw || (JSON.parse(raw) as State).phase === 'title') return 'none';
+  } catch {
+    return 'none';
+  }
+  return loadSave() ? 'kept' : 'lost';
+}
+
 let state = freshState();
 let pendingSave = loadSave();
+/** What the stage shows while Personalizar is open. */
+let preview: Preview | null = null;
+/** After the panel closes, the focus goes back to Personalizar once the title is painted. */
+let refocusSetup = false;
 /** The setup screen; created at boot, once the page is ready. */
 let setup: Setup | undefined;
 /** Whether the game is kept for playing with no internet, and any new version waiting. */
@@ -315,6 +354,13 @@ function meterPower(): number {
 
 function advance(): void {
   if (state.phase === 'title') {
+    // A prize still missing its name or price: finish it first.
+    if (setup?.incomplete()) {
+      setup.open(true);
+      return;
+    }
+    // A show is for the big screen; Esc leaves full screen.
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => undefined);
     if (pendingSave) {
       state = pendingSave;
       pendingSave = null;
@@ -418,13 +464,6 @@ const actions = (...buttons: string[]): string => `<div class="actions">${button
 
 const newGameLabel = (): string => (armedNew ? T.newGameConfirm : T.newGame);
 
-/** The steps of the show, as the trail at the top shows them. */
-const STEPS = [
-  ...SETTINGS.prizes.slice(0, NORMAL).map((_, i) => T.prizeNumber(i + 1)),
-  ...(RULES.wheel ? [T.wheel] : []),
-  ...(RULES.final ? [T.final] : []),
-];
-
 /** Where we are in the show. */
 function trail(current: number): string {
   const labels = STEPS;
@@ -433,20 +472,32 @@ function trail(current: number): string {
     .join('')}</ol>`;
 }
 
-function titleView(): string {
+/** A line of the title, outlined while Personalizar edits it (and shown empty, so its place is clear). */
+function titleLine(cls: 'edition' | 'occasion', text: string, line?: string): string {
+  const editing = line === cls;
+  if (!text && !editing) return '';
+  return `<div class="${cls}${editing ? ' editing' : ''}${text ? '' : ' empty'}">${text ? esc(text) : '&nbsp;'}</div>`;
+}
+
+const SLIDERS =
+  '<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h8M15 5h2M3 10h2M9 10h8M3 15h10M17 15h0" /><circle cx="13" cy="5" r="2" /><circle cx="7" cy="10" r="2" /><circle cx="15" cy="15" r="2" /></svg>';
+
+function titleView(line?: 'edition' | 'occasion'): string {
   const logo = logoSrc
     ? `<img class="logo-img" src="${logoSrc}" alt="${esc(T.titleAlt)}" />`
     : `<h1 class="logo"><span>${T.titleTop}</span> ${T.titleMain}</h1>`;
+  const personalise = btn(`${SLIDERS}${T.setup.open}`, 'setup', 'P', 'ghost');
   return `
     <div class="title-screen">
       ${logo}
-      ${SETTINGS.edition ? `<div class="edition">${esc(SETTINGS.edition)}</div>` : ''}
-      ${SETTINGS.occasion ? `<div class="occasion">${esc(SETTINGS.occasion)}</div>` : ''}
+      ${titleLine('edition', SETTINGS.edition, line)}
+      ${titleLine('occasion', SETTINGS.occasion, line)}
       ${
         pendingSave
-          ? actions(btn(T.resume, 'advance', 'Enter'), btn(newGameLabel(), 'newgame', 'N', 'ghost'), btn(T.setup.open, 'setup', 'P', 'ghost'))
-          : actions(btn(T.start, 'advance', 'Enter'), btn(T.setup.open, 'setup', 'P', 'ghost'))
+          ? actions(btn(T.resume, 'advance', 'Enter'), btn(newGameLabel(), 'newgame', 'N', 'ghost'), personalise)
+          : actions(btn(T.start, 'advance', 'Enter'), personalise)
       }
+      ${wasWelcomed() ? '' : `<p class="hint">${T.setup.hint}</p>`}
       ${credit()}
       <p class="version">v${__APP_VERSION__}${offline ? ` · ${T.offline[offline.status]}` : ''}</p>
       ${offline?.update ? `<p class="update">${T.offline.update} ${btn(T.offline.updateNow, 'update', 'U', 'tool')}</p>` : ''}
@@ -619,6 +670,39 @@ function wheelView(): string {
     <aside class="wheel-side">${panel}<div class="scores">${rows}</div></aside>`;
 }
 
+/** Personalizar's previews: the end screen's line, the show in order, a prize on the pedestal. */
+function farewellPreview(): string {
+  return `
+    <div class="title-screen">
+      <div class="logo small">${T.congrats}</div>
+      <div class="edition editing${SETTINGS.farewell ? '' : ' empty'}">${SETTINGS.farewell ? esc(SETTINGS.farewell) : '&nbsp;'}</div>
+      ${SETTINGS.edition ? `<div class="occasion">${esc(SETTINGS.edition)}</div>` : ''}
+    </div>`;
+}
+
+function orderPreview(): string {
+  const minutes = showMinutes(RULES, SETTINGS.prizes.length, PER_ROUND, SETTINGS.wheelEntrants);
+  const steps = STEPS.map((label, i) => {
+    const final = RULES.final && i === STEPS.length - 1;
+    const wheel = RULES.wheel && i === STEPS.length - 2;
+    return `<li class="${final ? 'final' : wheel ? 'wheel' : ''}" data-key="step-${i}">${label}</li>`;
+  }).join('');
+  return `
+    <div class="order-preview">
+      <small>${T.setup.rules.order}</small>
+      <ol>${steps}</ol>
+      <p>${T.setup.rules.length(minutes)}</p>
+    </div>`;
+}
+
+function prizePreview(p: Extract<Preview, { kind: 'prize' }>): string {
+  return `
+    <header>
+      <div class="banner">${esc(p.label)}</div>
+      <div class="prize-name">${p.name ? esc(p.name) : '&nbsp;'}</div>
+    </header>`;
+}
+
 function endView(): string {
   const rows = state.winners.map(
     (win) => `<div class="row finalist">
@@ -694,7 +778,12 @@ function parse(html: string): HTMLElement {
   return holder;
 }
 
-const screenOf = (): string => (state.phase === 'round' ? `round${state.roundIdx}` : state.phase);
+const previewing = (): Preview | null => (setup?.isOpen && preview ? preview : null);
+const screenOf = (): string => {
+  const p = previewing();
+  if (p) return p.kind === 'title' ? 'title' : `preview-${p.kind}`;
+  return state.phase === 'round' ? `round${state.roundIdx}` : state.phase;
+};
 const SWAP_MS = 220;
 let shownScreen = '';
 let swapTimer = 0;
@@ -730,8 +819,12 @@ function playTheme(previous: string): void {
 }
 
 function paint(): void {
+  const p = previewing();
   const next = parse(
-    state.phase === 'title' ? titleView()
+    p?.kind === 'farewell' ? farewellPreview()
+    : p?.kind === 'order' ? orderPreview()
+    : p?.kind === 'prize' ? prizePreview(p)
+    : state.phase === 'title' ? titleView(p?.kind === 'title' ? p.line : undefined)
     : state.phase === 'round' ? roundView()
     : state.phase === 'wheel' ? wheelView()
     : endView(),
@@ -759,7 +852,8 @@ function paint(): void {
   shownScreen = screenOf();
   playTheme(was);
   morph(tools, parse(toolbar()));
-  document.body.classList.toggle('prize-on', state.phase === 'round' && state.round.step !== 'names');
+  const showingPrize = p ? p.kind === 'prize' : state.phase === 'round' && state.round.step !== 'names';
+  document.body.classList.toggle('prize-on', showingPrize);
 
   const mode = entryMode();
   entryWrap.classList.toggle('open', mode !== null);
@@ -773,8 +867,15 @@ function paint(): void {
   } else {
     entry.blur();
   }
+  if (refocusSetup && state.phase === 'title') {
+    refocusSetup = false;
+    ui.querySelector<HTMLElement>('[data-action="setup"]')?.focus();
+  }
 
-  if (state.phase === 'round' && state.round.step !== 'names') stage.showPrize(state.roundIdx);
+  if (p) {
+    if (p.kind === 'prize') stage.present(p.prize);
+    else stage.hide();
+  } else if (state.phase === 'round' && state.round.step !== 'names') stage.showPrize(state.roundIdx);
   else if (state.phase === 'wheel') stage.showWheel();
   else stage.hide();
 }
@@ -895,7 +996,7 @@ function act(action: string): void {
     return;
   }
   if (action === 'setup') {
-    if (state.phase === 'title') setup?.open('edit', Boolean(pendingSave));
+    if (state.phase === 'title') setup?.open();
     return;
   }
   if (action === 'undo') undo();
@@ -915,12 +1016,12 @@ document.addEventListener('click', (e) => {
 document.addEventListener('pointerdown', () => sfx.unlock());
 // Buttons never take focus, so typing keeps going to the name/bid field.
 document.addEventListener('mousedown', (e) => {
-  // The setup screen is an ordinary form: its buttons and fields keep normal focus.
-  if ((e.target as Element).closest('button') && !(e.target as Element).closest('dialog')) e.preventDefault();
+  // Personalizar is an ordinary form: its buttons and fields keep normal focus.
+  if ((e.target as Element).closest('button') && !(e.target as Element).closest('.panel, .p-peek-back')) e.preventDefault();
 });
 
 window.addEventListener('keydown', (e) => {
-  // While the setup screen is open, keys belong to its form.
+  // While Personalizar is open, keys belong to it.
   if (setup?.isOpen) return;
   sfx.unlock();
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -974,18 +1075,35 @@ async function boot(): Promise<void> {
   // Load the sounds now; they stay silent until the first click or key press.
   sfx.unlock();
   meterLoop();
-  setup = new Setup(
-    () => {
-      stage.setPaused(false);
+  setup = new Setup({
+    apply(next) {
+      applySettings(next);
+      followLanguage();
+      derive();
+      document.documentElement.lang = SETTINGS.language;
+      // A game in progress carries on only if its rules and prizes are unchanged.
+      pendingSave = loadSave();
       render();
     },
-    () => stage.setPaused(true),
-  );
+    preview(next) {
+      preview = next;
+      render();
+    },
+    closed() {
+      preview = null;
+      refocusSetup = true;
+      render();
+    },
+    test() {
+      sfx.unlock();
+      sfx.play('vitoria');
+      confetti.burst(180);
+    },
+    game: savedGame,
+  });
   offline = startOffline(() => {
     if (state.phase === 'title') render();
   });
-  // First visit: a short guide instead of the example show.
-  if (!pendingSave && !hasStoredSetup() && !wasWelcomed()) setup.open('guide');
   if (import.meta.env.DEV) Object.assign(window, { game: { stage, sfx, getState: () => state } });
 }
 

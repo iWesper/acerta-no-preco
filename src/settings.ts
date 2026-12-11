@@ -162,6 +162,38 @@ export function loadSettings(
   };
 }
 
-export const SETTINGS: Settings = loadSettings();
-export const RULES: Rules = resolveRules(SETTINGS, SETTINGS.prizes.length);
+/** The settings the game plays with. Changed in place by Personalizar, through applySettings. */
+export let SETTINGS: Settings = loadSettings();
+export let RULES: Rules = resolveRules(SETTINGS, SETTINGS.prizes.length);
+
+/** Plays from now on with what is stored (Personalizar saves as you go, then calls this). */
+export function applySettings(next: Settings = loadSettings()): void {
+  SETTINGS = next;
+  RULES = resolveRules(SETTINGS, SETTINGS.prizes.length);
+}
+
+/**
+ * Edits in progress that can't be played yet (a prize with no name or price).
+ * They are kept apart from the setup, so the game never plays a half-written prize.
+ */
+export const DRAFT_KEY = 'acerta-no-preco:draft';
+
+export function readDraft(): unknown {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function storeDraft(draft: unknown | null): boolean {
+  try {
+    if (draft === null) localStorage.removeItem(DRAFT_KEY);
+    else localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    return true;
+  } catch {
+    return false;
+  }
+}
 export type { Preset };
