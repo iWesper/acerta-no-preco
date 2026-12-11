@@ -15,6 +15,8 @@ export default defineConfig({
   reporter: CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // The game follows the browser's language; the tests are written against the Portuguese text.
+    locale: 'pt-PT',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     // The prizes and the wheel are drawn with WebGL; headless Chromium needs its software renderer.

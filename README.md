@@ -180,7 +180,7 @@ Open the address it prints. `pnpm dev` is the same with live reload, for while y
 | --- | --- |
 | Event name, prizes, prices, way to play, who spins the wheel | [`src/config.ts`](src/config.ts) |
 | Your logo and sounds, kept out of git | [`public/local/`](public/local/README.md) |
-| Every word on screen (to reword or translate) | [`src/strings.ts`](src/strings.ts) |
+| The language, and every word on screen | `language` in [`src/config.ts`](src/config.ts); the words are in [`src/i18n/`](src/i18n/), one file per language |
 | Sound cues and their file names | [`public/sfx/README.md`](public/sfx/README.md) |
 | What stands on the pedestal | `model` on each prize in [`src/config.ts`](src/config.ts): `'gift'` (a wrapped box), `'basket'` (a hamper), `'envelope'` (a voucher or money) or `'wine'` (a bottle) suit most prizes. Or add `photo: 'local/prizes/bike.jpg'` to show a photo of the real prize in a frame. |
 | The credit line at the foot of the screen | `showCredit` in [`src/config.ts`](src/config.ts). It'd be lovely if you kept it, but it's your stage. |
@@ -217,11 +217,11 @@ Any laptop that runs a current Chrome, Edge or Firefox. Rehearse once on the lap
 </details>
 
 <details>
-<summary><b>Can I translate it?</b></summary>
+<summary><b>Which languages does it speak?</b></summary>
 
 <br>
 
-Yes. Every word on screen is in [`src/strings.ts`](src/strings.ts). Copy it, translate the values and keep the keys. A pull request with a translation is very welcome.
+Português (Portugal), English, Português (Brasil) and Español. It follows the browser's language, and `language` in [`src/config.ts`](src/config.ts) fixes one. The Brazilian Portuguese and Spanish are in beta until a native speaker has checked them. [`docs/translations.md`](docs/translations.md) has the words used in each and how to add another language. Prices are always in euros.
 
 </details>
 
@@ -240,7 +240,6 @@ It's in the bottom-right corner of the title screen. [CHANGELOG.md](CHANGELOG.md
 - [ ] **1.1** ([milestone](https://github.com/iWesper/acerta-no-preco/milestone/1)): ways to play, prize photos, four languages, a setup screen, offline play
 - [ ] A setup screen in the browser, so prizes can be changed without touching code
 - [ ] A complete sound set synthesised in code, so it sounds like a show with no audio files at all
-- [ ] Translations
 
 Ideas are welcome in [issues](https://github.com/iWesper/acerta-no-preco/issues/new/choose).
 
@@ -285,7 +284,7 @@ Released under the [MIT License](LICENSE).
 - **Forma de jogar:** `preset` em [`src/config.ts`](src/config.ts). **Clássico** é o espetáculo completo, com a roda e a Montra Final. **Rápido** salta a roda: vão à final os dois vencedores que ficaram mais perto do preço. **Miúdos** dá o prémio a quem ficar mais perto, mesmo que passe, e não tem roda nem final.
 - **O que aparece no pedestal:** `model` em cada prémio (`'gift'` caixa, `'basket'` cabaz, `'envelope'` vale, `'wine'` garrafa), ou `photo` com uma fotografia do prémio verdadeiro em `public/local/prizes/`.
 - **Logótipo e sons próprios:** na pasta [`public/local/`](public/local/README.md). Ficam só no teu computador. Usa apenas ficheiros que tenhas direito a usar.
-- **Textos do ecrã:** todos em [`src/strings.ts`](src/strings.ts).
+- **Língua:** o jogo segue a língua do browser (português, inglês, português do Brasil ou espanhol), ou fixa-a com `language` em [`src/config.ts`](src/config.ts). Os textos estão em [`src/i18n/`](src/i18n/).
 
 ### Durante o espetáculo
 

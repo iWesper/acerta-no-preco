@@ -13,10 +13,6 @@ export function parseBid(raw: string): number | null {
   return cents > 0 ? cents : null;
 }
 
-export function formatEuro(cents: number): string {
-  return `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')} €`;
-}
-
 /**
  * How a round is won:
  *  - 'under':   the closest bid without going over; if everyone is over, they bid again

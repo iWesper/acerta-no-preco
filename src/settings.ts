@@ -1,5 +1,6 @@
 import { CONFIG, type GameConfig, type Prize, type PrizeModel } from './config';
 import type { BidRule, WheelRule } from './game';
+import { browserLanguages, detectLanguage, LANGUAGE_CODES, stringsFor, type Language } from './i18n/languages';
 import { PRESET_IDS, resolveRules, type Preset, type Rules } from './rules';
 
 /**
@@ -59,6 +60,7 @@ export function parseSettings(raw: unknown): Partial<GameConfig> {
   const set = <K extends keyof GameConfig>(key: K, value: GameConfig[K] | undefined) => {
     if (value !== undefined) out[key] = value;
   };
+  set('language', oneOf(raw.language, LANGUAGE_CODES));
   set('edition', text(raw.edition, 80));
   set('occasion', text(raw.occasion, 80));
   set('farewell', text(raw.farewell, 80));
@@ -102,11 +104,32 @@ function storedSetup(): Partial<GameConfig> | null {
   }
 }
 
-/** config.ts with the stored setup on top. */
-export function loadSettings(defaults: GameConfig = CONFIG, stored = storedSetup()): GameConfig {
-  return { ...defaults, ...stored };
+/** The settings a game is played with: everything has a value. */
+export type Settings = GameConfig & Required<Pick<GameConfig, 'language' | 'edition' | 'occasion' | 'farewell' | 'prizes'>>;
+
+/**
+ * config.ts with the stored setup on top. The language follows the browser
+ * unless one is chosen, and anything about the event still missing comes from
+ * that language's example.
+ */
+export function loadSettings(
+  defaults: GameConfig = CONFIG,
+  stored = storedSetup(),
+  preferred: readonly string[] = browserLanguages(),
+): Settings {
+  const merged = { ...defaults, ...stored };
+  const language: Language = merged.language ?? detectLanguage(preferred);
+  const demo = stringsFor(language).demo;
+  return {
+    ...merged,
+    language,
+    edition: merged.edition ?? demo.edition,
+    occasion: merged.occasion ?? demo.occasion,
+    farewell: merged.farewell ?? demo.farewell,
+    prizes: merged.prizes?.length ? merged.prizes : demo.prizes,
+  };
 }
 
-export const SETTINGS: GameConfig = loadSettings();
+export const SETTINGS: Settings = loadSettings();
 export const RULES: Rules = resolveRules(SETTINGS, SETTINGS.prizes.length);
 export type { Preset };
