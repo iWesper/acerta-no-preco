@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **A setup screen.** The first visit opens a four-step guide: the event, the way to play, the prizes (name, real price, what stands on the pedestal, and a photo from the computer or phone), and a summary. **Jogar já** skips it and plays the example. **Preparar** on the title screen, or <kbd>P</kbd>, opens every option on one page, with **Repor tudo** to go back to the example.
 - **Setup files**: **Guardar num ficheiro** saves the whole setup, photos included, and **Abrir um ficheiro** opens it on another computer. Files from a newer version of the game say so instead of half-loading.
 - A setup saved in the browser goes on top of `src/config.ts`.
+- **Plays with no internet.** After one visit online the whole game is kept in the browser, 3D, fonts and sounds included, and the title screen says when it's ready. It can be installed as an app. A new version is offered on the title screen (**Atualizar**, or <kbd>U</kbd>) and never replaces the running one by itself.
 
 ### Changed
 

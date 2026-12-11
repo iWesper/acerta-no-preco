@@ -5,6 +5,7 @@ import './style.css';
 import { Confetti } from './confetti';
 import { bidWinner, closestWinners, parseBid, rankWheel, wheelScore, wheelSeats, type WheelEntry } from './game';
 import { hasStoredSetup, RULES, SETTINGS } from './settings';
+import { startOffline, type Offline } from './offline';
 import { Setup, wasWelcomed } from './setup';
 import { Sfx } from './sfx';
 import { Stage } from './stage';
@@ -95,6 +96,8 @@ let state = freshState();
 let pendingSave = loadSave();
 /** The setup screen; created at boot, once the page is ready. */
 let setup: Setup | undefined;
+/** Whether the game is kept for playing with no internet, and any new version waiting. */
+let offline: Offline | undefined;
 const history: string[] = [];
 
 const ui = document.getElementById('ui')!;
@@ -445,7 +448,8 @@ function titleView(): string {
           : actions(btn(T.start, 'advance', 'Enter'), btn(T.setup.open, 'setup', 'P', 'ghost'))
       }
       ${credit()}
-      <p class="version">v${__APP_VERSION__}</p>
+      <p class="version">v${__APP_VERSION__}${offline ? ` · ${T.offline[offline.status]}` : ''}</p>
+      ${offline?.update ? `<p class="update">${T.offline.update} ${btn(T.offline.updateNow, 'update', 'U', 'tool')}</p>` : ''}
     </div>`;
 }
 
@@ -886,6 +890,10 @@ function act(action: string): void {
     return;
   }
   if (busy()) return;
+  if (action === 'update') {
+    if (state.phase === 'title' && offline?.update) offline.apply();
+    return;
+  }
   if (action === 'setup') {
     if (state.phase === 'title') setup?.open('edit', Boolean(pendingSave));
     return;
@@ -939,6 +947,8 @@ window.addEventListener('keydown', (e) => {
     act('newgame');
   } else if (e.key.toLowerCase() === 'p' && state.phase === 'title') {
     act('setup');
+  } else if (e.key.toLowerCase() === 'u' && state.phase === 'title') {
+    act('update');
   }
 });
 
@@ -964,6 +974,9 @@ async function boot(): Promise<void> {
   render();
   meterLoop();
   setup = new Setup(() => render());
+  offline = startOffline(() => {
+    if (state.phase === 'title') render();
+  });
   // First visit: a short guide instead of the example show.
   if (!pendingSave && !hasStoredSetup() && !wasWelcomed()) setup.open('guide');
   if (import.meta.env.DEV) Object.assign(window, { game: { stage, sfx, getState: () => state } });

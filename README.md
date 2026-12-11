@@ -142,7 +142,9 @@ Open **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)** on th
 
 The first time, a four-step setup asks for your event, the way to play and your prizes, with photos if you like. It stays in that browser, and **Preparar** on the title screen changes it any time. **Guardar num ficheiro** saves the whole setup, photos included, so the laptop on stage can open it. The prices are the secret of the show, so prepare them away from the projector.
 
-Need a permanent link with your prizes built in, your own logo, or no wifi at the hall? Use B or C.
+Open it once with internet and it keeps working without: the title screen says **Pronto para jogar sem internet** when it's ready. You can also install it as an app from the browser's menu.
+
+Need a permanent link with your prizes built in, or your own logo and sounds? Use B or C.
 
 </details>
 
@@ -160,7 +162,7 @@ You get your own link. Every time you edit `config.ts` on GitHub, the site updat
 </details>
 
 <details>
-<summary><b>C. On your laptop</b> — for your own logo and sounds, or a hall with no wifi</summary>
+<summary><b>C. On your laptop</b> — for your own logo and sounds</summary>
 
 <br>
 
@@ -206,7 +208,7 @@ Not in this repository, and not on a public website: they belong to their owners
 
 <br>
 
-The online versions (A and B) need it to load. Once the page is open it doesn't make any more requests, but a reload needs the connection again. For a hall with no wifi, run it on your laptop (option C): it works fully offline.
+Only the first time. Open the game once with a connection, wait for **Pronto para jogar sem internet** at the foot of the title screen, and from then on it loads and plays with no internet at all, reloads included. Do it on the laptop that goes on stage, in the browser you'll use there. A new version is offered on the title screen and only installs when you click **Atualizar**, never in the middle of a show.
 
 </details>
 
@@ -278,7 +280,9 @@ Released under the [MIT License](LICENSE).
 
 1. **Jogar já:** abre **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)**. Da primeira vez, quatro passos preparam a tua festa: o evento, a forma de jogar e os prémios, com fotos se quiseres. Depois carrega em <kbd>F11</kbd> e numa tecla para ligar o som.
 2. **A tua cópia online, sem instalar nada:** faz *Fork* deste repositório no GitHub, edita os prémios em [`src/config.ts`](src/config.ts) diretamente no site (o lápis ✏️) e importa o teu *fork* no [Vercel](https://vercel.com). Ficas com o teu próprio link, e cada alteração no GitHub atualiza o site.
-3. **No teu computador:** instala o [Node.js 22](https://nodejs.org) e o [pnpm](https://pnpm.io), e na pasta do projeto corre `pnpm install` e `pnpm build && pnpm preview`. É a opção para usar o teu logótipo e os teus sons, ou para um salão sem internet.
+3. **No teu computador:** instala o [Node.js 22](https://nodejs.org) e o [pnpm](https://pnpm.io), e na pasta do projeto corre `pnpm install` e `pnpm build && pnpm preview`. É a opção para usar o teu logótipo e os teus sons.
+
+Sem internet no salão? Abre o jogo uma vez com internet, no computador e no browser que vais usar, e espera por **Pronto para jogar sem internet** no ecrã inicial. A partir daí funciona sem ligação.
 
 ### Preparar a tua festa
 
