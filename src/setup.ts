@@ -204,6 +204,14 @@ export class Setup {
       if (this.mode === 'guide') this.playNow();
       else this.close();
     });
+    // However the setup closes. Before any click or key press, the browser can close it
+    // on Escape without a cancel event, so the clean-up can't live in the handler above.
+    this.dialog.addEventListener('close', () => {
+      // Closing the guide, by any route, means it has been seen.
+      if (this.mode === 'guide') markWelcomed();
+      document.documentElement.classList.remove('setup-open');
+      this.onClose();
+    });
   }
 
   get isOpen(): boolean {
@@ -226,10 +234,9 @@ export class Setup {
     this.dialog.querySelector<HTMLElement>(mode === 'guide' ? '#s-step-title' : '#s-title')?.focus();
   }
 
+  /** Closes the setup; the dialog's close event does the rest. */
   private close(): void {
     this.dialog.close();
-    document.documentElement.classList.remove('setup-open');
-    this.onClose();
   }
 
   private get t(): Strings['setup'] {
@@ -421,7 +428,6 @@ export class Setup {
   }
 
   private playNow(): void {
-    markWelcomed();
     this.close();
   }
 
