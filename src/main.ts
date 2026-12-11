@@ -2,12 +2,15 @@ import '@fontsource/archivo/600.css';
 import '@fontsource/archivo/800.css';
 import '@fontsource/bungee/400.css';
 import './style.css';
-import { CONFIG } from './config';
 import { Confetti } from './confetti';
-import { bidWinner, formatEuro, parseBid, rankWheel, wheelScore, wheelSeats, type WheelEntry } from './game';
+import { bidWinner, closestWinners, parseBid, rankWheel, wheelScore, wheelSeats, type WheelEntry } from './game';
+import { applySettings, RULES, SETTINGS } from './settings';
+import { startOffline, type Offline } from './offline';
+import { showMinutes } from './rules';
+import { Setup, wasWelcomed, type Preview } from './setup';
 import { Sfx } from './sfx';
 import { Stage } from './stage';
-import { STRINGS as T } from './strings';
+import { followLanguage, STRINGS as T } from './strings';
 
 // ------------------------------------------------------------------ state
 
@@ -44,13 +47,43 @@ interface State {
   wheel: WheelState;
   /** Contestants who earned a seat at the wheel, in the order they earned it. */
   wheelIds: number[];
-  winners: { prizeIdx: number; playerId: number }[];
+  /** `bid` and `price` (cents) were added with the presets; older saves lack them. */
+  winners: { prizeIdx: number; playerId: number; bid?: number; price?: number }[];
+  /** The rules and sizes the game was started with; a save from other ones is not resumed. */
+  setup?: string;
 }
 
-const PER_ROUND = CONFIG.contestantsPerRound;
-const FINAL = CONFIG.prizes.length - 1;
-const PRICES = CONFIG.prizes.map((p) => Math.round(p.price * 100));
+// What the game is played with, worked out from the settings (again whenever Personalizar changes them).
+let PER_ROUND = 0;
+/** Prizes played as normal rounds; with a final, the last prize is kept for it. */
+let NORMAL = 0;
+/** The Montra Final's round, or -1 when this game has none. */
+let FINAL = -1;
+/** The rules and prizes a game was started with: a saved game only carries on with the same ones. */
+let SETUP_SIGNATURE = '';
+let PRICES: number[] = [];
+/** The steps of the show, as the trail at the top shows them. */
+let STEPS: string[] = [];
 const SAVE_KEY = 'acerta-no-preco';
+
+function derive(): void {
+  PER_ROUND = SETTINGS.contestantsPerRound;
+  NORMAL = SETTINGS.prizes.length - (RULES.final ? 1 : 0);
+  FINAL = RULES.final ? SETTINGS.prizes.length - 1 : -1;
+  PRICES = SETTINGS.prizes.map((p) => Math.round(p.price * 100));
+  SETUP_SIGNATURE = JSON.stringify({
+    rules: RULES,
+    perRound: PER_ROUND,
+    entrants: SETTINGS.wheelEntrants,
+    prizes: SETTINGS.prizes.map((p) => [p.name, p.price]),
+  });
+  STEPS = [
+    ...SETTINGS.prizes.slice(0, NORMAL).map((_, i) => T.prizeNumber(i + 1)),
+    ...(RULES.wheel ? [T.wheel] : []),
+    ...(RULES.final ? [T.final] : []),
+  ];
+}
+derive();
 
 const newRound = (playerIds: number[]): RoundState => ({ step: 'names', playerIds, bids: [], winnerId: null });
 const newWheel = (order: number[]): WheelState => ({
@@ -58,6 +91,7 @@ const newWheel = (order: number[]): WheelState => ({
 });
 const freshState = (): State => ({
   phase: 'title', players: [], roundIdx: 0, round: newRound([]), wheel: newWheel([]), wheelIds: [], winners: [],
+  setup: SETUP_SIGNATURE,
 });
 
 /** Steps that are mid-animation cannot be resumed; fall back to the step before. */
@@ -73,14 +107,36 @@ function loadSave(): State | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     const saved = raw ? (JSON.parse(raw) as State) : null;
-    return saved && saved.phase !== 'title' ? settle(saved) : null;
+    if (!saved || saved.phase === 'title') return null;
+    // A game started with other rules or another number of prizes cannot carry on.
+    if (saved.setup !== undefined && saved.setup !== SETUP_SIGNATURE) return null;
+    return settle(saved);
   } catch {
     return null;
   }
 }
 
+/** Whether a game is waiting in this browser: none, one that can carry on, or one the setup has changed under. */
+function savedGame(): 'none' | 'kept' | 'lost' {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw || (JSON.parse(raw) as State).phase === 'title') return 'none';
+  } catch {
+    return 'none';
+  }
+  return loadSave() ? 'kept' : 'lost';
+}
+
 let state = freshState();
 let pendingSave = loadSave();
+/** What the stage shows while Personalizar is open. */
+let preview: Preview | null = null;
+/** After the panel closes, the focus goes back to Personalizar once the title is painted. */
+let refocusSetup = false;
+/** The setup screen; created at boot, once the page is ready. */
+let setup: Setup | undefined;
+/** Whether the game is kept for playing with no internet, and any new version waiting. */
+let offline: Offline | undefined;
 const history: string[] = [];
 
 const ui = document.getElementById('ui')!;
@@ -170,7 +226,7 @@ function submitEntry(): void {
 async function reveal(): Promise<void> {
   const r = state.round;
   const price = PRICES[state.roundIdx];
-  const winner = bidWinner(r.bids, price);
+  const winner = bidWinner(r.bids, price, RULES.bidRule);
   if (winner < 0) {
     // Everyone is over: the price stays secret and they bid again.
     mutate(() => (r.step = 'result'));
@@ -182,12 +238,12 @@ async function reveal(): Promise<void> {
   const el = document.getElementById('price-value')!;
   const started = performance.now();
   while (performance.now() - started < 3200) {
-    el.textContent = formatEuro(Math.round(price * (0.3 + Math.random() * 2.2)));
+    el.textContent = T.money(Math.round(price * (0.3 + Math.random() * 2.2)));
     await wait(70);
   }
   sfx.stop('suspense');
   sfx.play('preco');
-  el.textContent = formatEuro(price);
+  el.textContent = T.money(price);
   el.classList.add('landed');
   await wait(1100);
   const isFinal = state.roundIdx === FINAL;
@@ -195,9 +251,9 @@ async function reveal(): Promise<void> {
     const round = state.round;
     round.step = 'result';
     round.winnerId = round.playerIds[winner];
-    state.winners.push({ prizeIdx: state.roundIdx, playerId: round.winnerId });
-    if (!isFinal) {
-      const seats = wheelSeats(round.bids, price, CONFIG.wheelEntrants);
+    state.winners.push({ prizeIdx: state.roundIdx, playerId: round.winnerId, bid: round.bids[winner], price });
+    if (!isFinal && RULES.wheel) {
+      const seats = wheelSeats(round.bids, price, SETTINGS.wheelEntrants, RULES.bidRule);
       state.wheelIds.push(...seats.map((i) => round.playerIds[i]));
     }
   }, false);
@@ -298,6 +354,13 @@ function meterPower(): number {
 
 function advance(): void {
   if (state.phase === 'title') {
+    // A prize still missing its name or price: finish it first.
+    if (setup?.incomplete()) {
+      setup.open(true);
+      return;
+    }
+    // A show is for the big screen; Esc leaves full screen.
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => undefined);
     if (pendingSave) {
       state = pendingSave;
       pendingSave = null;
@@ -326,21 +389,27 @@ function advance(): void {
         r.step = 'bids';
       });
     } else if (r.step === 'result') {
+      const last = isFinal || (!RULES.final && state.roundIdx === NORMAL - 1);
+      const toFinal = !isFinal && RULES.final && state.roundIdx === NORMAL - 1;
       mutate(() => {
-        if (isFinal) {
+        if (last) {
           state.phase = 'end';
-        } else if (state.roundIdx === FINAL - 1) {
+        } else if (toFinal && RULES.wheel) {
           state.phase = 'wheel';
           state.wheel = newWheel([...state.wheelIds]);
+        } else if (toFinal) {
+          state.roundIdx = FINAL;
+          state.round = newRound(closestFinalists());
         } else {
           state.roundIdx++;
           state.round = newRound([]);
         }
       });
-      if (isFinal) {
+      if (last) {
         sfx.play('vitoria');
         confetti.burst(400);
       }
+      if (toFinal && !RULES.wheel) sfx.play('chamada');
     }
     return;
   }
@@ -358,6 +427,14 @@ function advance(): void {
       sfx.play('chamada');
     }
   }
+}
+
+/** Without the wheel: the two round winners who came closest to their price, best first. */
+function closestFinalists(): number[] {
+  const wins = state.winners
+    .filter((w) => w.prizeIdx < NORMAL)
+    .map((w) => ({ playerId: w.playerId, bid: w.bid ?? 0, price: w.price ?? 1 }));
+  return closestWinners(wins, 2);
 }
 
 function onSpace(): void {
@@ -389,38 +466,51 @@ const newGameLabel = (): string => (armedNew ? T.newGameConfirm : T.newGame);
 
 /** Where we are in the show. */
 function trail(current: number): string {
-  const labels = [...CONFIG.prizes.slice(0, FINAL).map((_, i) => T.prizeNumber(i + 1)), T.wheel, T.final];
+  const labels = STEPS;
   return `<ol class="trail">${labels
     .map((label, i) => `<li class="${i < current ? 'done' : i === current ? 'now' : ''}">${label}</li>`)
     .join('')}</ol>`;
 }
 
-function titleView(): string {
+/** A line of the title, outlined while Personalizar edits it (and shown empty, so its place is clear). */
+function titleLine(cls: 'edition' | 'occasion', text: string, line?: string): string {
+  const editing = line === cls;
+  if (!text && !editing) return '';
+  return `<div class="${cls}${editing ? ' editing' : ''}${text ? '' : ' empty'}">${text ? esc(text) : '&nbsp;'}</div>`;
+}
+
+const SLIDERS =
+  '<svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h8M15 5h2M3 10h2M9 10h8M3 15h10M17 15h0" /><circle cx="13" cy="5" r="2" /><circle cx="7" cy="10" r="2" /><circle cx="15" cy="15" r="2" /></svg>';
+
+function titleView(line?: 'edition' | 'occasion'): string {
   const logo = logoSrc
     ? `<img class="logo-img" src="${logoSrc}" alt="${esc(T.titleAlt)}" />`
     : `<h1 class="logo"><span>${T.titleTop}</span> ${T.titleMain}</h1>`;
+  const personalise = btn(`${SLIDERS}${T.setup.open}`, 'setup', 'P', 'ghost');
   return `
     <div class="title-screen">
       ${logo}
-      ${CONFIG.edition ? `<div class="edition">${esc(CONFIG.edition)}</div>` : ''}
-      ${CONFIG.occasion ? `<div class="occasion">${esc(CONFIG.occasion)}</div>` : ''}
+      ${titleLine('edition', SETTINGS.edition, line)}
+      ${titleLine('occasion', SETTINGS.occasion, line)}
       ${
         pendingSave
-          ? actions(btn(T.resume, 'advance', 'Enter'), btn(newGameLabel(), 'newgame', 'N', 'ghost'))
-          : actions(btn(T.start, 'advance', 'Enter'))
+          ? actions(btn(T.resume, 'advance', 'Enter'), btn(newGameLabel(), 'newgame', 'N', 'ghost'), personalise)
+          : actions(btn(T.start, 'advance', 'Enter'), personalise)
       }
+      ${wasWelcomed() ? '' : `<p class="hint">${T.setup.hint}</p>`}
       ${credit()}
-      <p class="version">v${__APP_VERSION__}</p>
+      <p class="version">v${__APP_VERSION__}${offline ? ` · ${T.offline[offline.status]}` : ''}</p>
+      ${offline?.update ? `<p class="update">${T.offline.update} ${btn(T.offline.updateNow, 'update', 'U', 'tool')}</p>` : ''}
     </div>`;
 }
 
 /** The RH+ credit at the foot of the title and end screens; `showCredit` in config.ts turns it off. */
-const credit = (): string => (CONFIG.showCredit ? `<p class="credit">${T.credit}</p>` : '');
+const credit = (): string => (SETTINGS.showCredit ? `<p class="credit">${T.credit}</p>` : '');
 
 function roundView(): string {
   const r = state.round;
   const isFinal = state.roundIdx === FINAL;
-  const prize = CONFIG.prizes[state.roundIdx];
+  const prize = SETTINGS.prizes[state.roundIdx];
   const price = PRICES[state.roundIdx];
   const done = r.step === 'result';
   const won = done && r.winnerId !== null;
@@ -435,7 +525,11 @@ function roundView(): string {
   } else if (r.step === 'bids' && r.bids.length === r.playerIds.length) {
     buttons = actions(btn(T.revealPrice, 'advance', 'Enter'));
   } else if (done) {
-    const next = !won ? T.bidAgain : isFinal ? T.seeWinners : state.roundIdx === FINAL - 1 ? T.toTheWheel : T.nextPrize;
+    const lastRound = state.roundIdx === NORMAL - 1;
+    const next = !won ? T.bidAgain
+      : isFinal || (lastRound && !RULES.final) ? T.seeWinners
+      : lastRound ? (RULES.wheel ? T.toTheWheel : T.toTheFinalGo)
+      : T.nextPrize;
     buttons = actions(btn(next, 'advance', 'Enter'));
   }
 
@@ -445,6 +539,8 @@ function roundView(): string {
     let callout: string;
     if (isFinal) {
       callout = `<small>${T.inTheFinal}</small><b>${r.playerIds.map(name).join(` <i>${T.and}</i> `)}</b>`;
+      // Without the wheel, say how the two were chosen (when there was a choice to make).
+      if (!RULES.wheel && NORMAL > 2) callout += `<small class="why">${T.closestFinalists}</small>`;
     } else if (lastId === undefined) {
       callout = `<small>${T.firstContestant}</small><b>…</b>`;
     } else {
@@ -455,14 +551,14 @@ function roundView(): string {
 
   let side = '';
   if (r.step === 'order') {
-    side = `<div class="board"><small>${T.bestOfWheel}</small><b>${name(r.playerIds[0])}</b>
+    side = `<div class="board"><small>${RULES.wheel ? T.bestOfWheel : T.closestToPrice}</small><b>${name(r.playerIds[0])}</b>
       <small>${T.firstOrSecond}</small></div>`;
   } else if (r.step === 'showcase' || r.step === 'bids') {
     side = `<div class="board"><small>${T.howMuch}</small><div class="price">?</div></div>`;
   } else if (r.step === 'reveal') {
     side = `<div class="board"><small>${T.priceIs}</small><div class="price" id="price-value">?</div></div>`;
   } else if (won) {
-    side = `<div class="board win"><small>${T.price}</small><div class="price landed">${formatEuro(price)}</div>
+    side = `<div class="board win"><small>${T.price}</small><div class="price landed">${T.money(price)}</div>
       <small>${T.won}</small><b>${name(r.winnerId!)}</b></div>`;
   } else if (done) {
     side = `<div class="board bad"><b>${T.allOver}</b><small>${T.allOverNote}</small></div>`;
@@ -485,13 +581,13 @@ function roundView(): string {
     }
     return `<div class="pod ${cls}" style="--i:${i}">
       <div class="pod-name">${id === undefined ? '?' : name(id)}</div>
-      <div class="pod-bid" data-key="bid-${bid ?? 'none'}">${bid === undefined ? '—' : formatEuro(bid)}</div>
+      <div class="pod-bid" data-key="bid-${bid ?? 'none'}">${bid === undefined ? '—' : T.money(bid)}</div>
       ${tag ? `<div class="pod-tag">${tag}</div>` : ''}
     </div>`;
   }).join('');
 
   return `
-    ${trail(isFinal ? FINAL + 1 : state.roundIdx)}
+    ${trail(isFinal ? STEPS.length - 1 : state.roundIdx)}
     <header>
       <div class="banner">${isFinal ? T.final : T.prizeNumber(state.roundIdx + 1)}</div>
       ${r.step === 'names' ? '' : `<div class="prize-name">${esc(prize.name)}</div>`}
@@ -529,7 +625,7 @@ function wheelView(): string {
   let panel = '';
   if (w.step === 'intro') {
     panel = `<div class="turn"><small>${T.twoSeats}</small>
-      <p>${T.wheelIntro[CONFIG.wheelEntrants]}<br />${T.wheelRules}</p>
+      <p>${T.wheelIntro[SETTINGS.wheelEntrants]}<br />${T.wheelRules}</p>
       ${actions(btn(T.startWheel, 'advance', 'Enter'))}</div>`;
   } else if (w.step === 'tbIntro') {
     panel = `<div class="turn"><small>${T.tie}</small><b>${w.order.map(name).join(' · ')}</b>
@@ -569,24 +665,57 @@ function wheelView(): string {
   }
 
   return `
-    ${trail(FINAL)}
+    ${trail(NORMAL)}
     <header><div class="banner">${w.tiebreak && w.step !== 'ranking' ? T.tiebreak : T.wheel}</div></header>
     <aside class="wheel-side">${panel}<div class="scores">${rows}</div></aside>`;
+}
+
+/** Personalizar's previews: the end screen's line, the show in order, a prize on the pedestal. */
+function farewellPreview(): string {
+  return `
+    <div class="title-screen">
+      <div class="logo small">${T.congrats}</div>
+      <div class="edition editing${SETTINGS.farewell ? '' : ' empty'}">${SETTINGS.farewell ? esc(SETTINGS.farewell) : '&nbsp;'}</div>
+      ${SETTINGS.edition ? `<div class="occasion">${esc(SETTINGS.edition)}</div>` : ''}
+    </div>`;
+}
+
+function orderPreview(): string {
+  const minutes = showMinutes(RULES, SETTINGS.prizes.length, PER_ROUND, SETTINGS.wheelEntrants);
+  const steps = STEPS.map((label, i) => {
+    const final = RULES.final && i === STEPS.length - 1;
+    const wheel = RULES.wheel && i === STEPS.length - 2;
+    return `<li class="${final ? 'final' : wheel ? 'wheel' : ''}" data-key="step-${i}">${label}</li>`;
+  }).join('');
+  return `
+    <div class="order-preview">
+      <small>${T.setup.rules.order}</small>
+      <ol>${steps}</ol>
+      <p>${T.setup.rules.length(minutes)}</p>
+    </div>`;
+}
+
+function prizePreview(p: Extract<Preview, { kind: 'prize' }>): string {
+  return `
+    <header>
+      <div class="banner">${esc(p.label)}</div>
+      <div class="prize-name">${p.name ? esc(p.name) : '&nbsp;'}</div>
+    </header>`;
 }
 
 function endView(): string {
   const rows = state.winners.map(
     (win) => `<div class="row finalist">
       <span class="row-name">${name(win.playerId)}</span>
-      <span class="row-score">${esc(CONFIG.prizes[win.prizeIdx].name)}</span>
+      <span class="row-score">${esc(SETTINGS.prizes[win.prizeIdx].name)}</span>
     </div>`,
   ).join('');
   return `
     <div class="title-screen">
       <div class="logo small">${T.congrats}</div>
       <div class="scores end">${rows}</div>
-      ${CONFIG.farewell ? `<div class="edition">${esc(CONFIG.farewell)}</div>` : ''}
-      ${CONFIG.edition ? `<div class="occasion">${esc(CONFIG.edition)}</div>` : ''}
+      ${SETTINGS.farewell ? `<div class="edition">${esc(SETTINGS.farewell)}</div>` : ''}
+      ${SETTINGS.edition ? `<div class="occasion">${esc(SETTINGS.edition)}</div>` : ''}
       ${credit()}
     </div>`;
 }
@@ -649,7 +778,12 @@ function parse(html: string): HTMLElement {
   return holder;
 }
 
-const screenOf = (): string => (state.phase === 'round' ? `round${state.roundIdx}` : state.phase);
+const previewing = (): Preview | null => (setup?.isOpen && preview ? preview : null);
+const screenOf = (): string => {
+  const p = previewing();
+  if (p) return p.kind === 'title' ? 'title' : `preview-${p.kind}`;
+  return state.phase === 'round' ? `round${state.roundIdx}` : state.phase;
+};
 const SWAP_MS = 220;
 let shownScreen = '';
 let swapTimer = 0;
@@ -685,8 +819,12 @@ function playTheme(previous: string): void {
 }
 
 function paint(): void {
+  const p = previewing();
   const next = parse(
-    state.phase === 'title' ? titleView()
+    p?.kind === 'farewell' ? farewellPreview()
+    : p?.kind === 'order' ? orderPreview()
+    : p?.kind === 'prize' ? prizePreview(p)
+    : state.phase === 'title' ? titleView(p?.kind === 'title' ? p.line : undefined)
     : state.phase === 'round' ? roundView()
     : state.phase === 'wheel' ? wheelView()
     : endView(),
@@ -714,7 +852,8 @@ function paint(): void {
   shownScreen = screenOf();
   playTheme(was);
   morph(tools, parse(toolbar()));
-  document.body.classList.toggle('prize-on', state.phase === 'round' && state.round.step !== 'names');
+  const showingPrize = p ? p.kind === 'prize' : state.phase === 'round' && state.round.step !== 'names';
+  document.body.classList.toggle('prize-on', showingPrize);
 
   const mode = entryMode();
   entryWrap.classList.toggle('open', mode !== null);
@@ -728,8 +867,15 @@ function paint(): void {
   } else {
     entry.blur();
   }
+  if (refocusSetup && state.phase === 'title') {
+    refocusSetup = false;
+    ui.querySelector<HTMLElement>('[data-action="setup"]')?.focus();
+  }
 
-  if (state.phase === 'round' && state.round.step !== 'names') stage.showPrize(state.roundIdx);
+  if (p) {
+    if (p.kind === 'prize') stage.present(p.prize);
+    else stage.hide();
+  } else if (state.phase === 'round' && state.round.step !== 'names') stage.showPrize(state.roundIdx);
   else if (state.phase === 'wheel') stage.showWheel();
   else stage.hide();
 }
@@ -845,6 +991,14 @@ function act(action: string): void {
     return;
   }
   if (busy()) return;
+  if (action === 'update') {
+    if (state.phase === 'title' && offline?.update) offline.apply();
+    return;
+  }
+  if (action === 'setup') {
+    if (state.phase === 'title') setup?.open();
+    return;
+  }
   if (action === 'undo') undo();
   else if (action === 'newgame') requestNewGame();
   else if (action === 'submit') submitEntry();
@@ -862,10 +1016,13 @@ document.addEventListener('click', (e) => {
 document.addEventListener('pointerdown', () => sfx.unlock());
 // Buttons never take focus, so typing keeps going to the name/bid field.
 document.addEventListener('mousedown', (e) => {
-  if ((e.target as Element).closest('button')) e.preventDefault();
+  // Personalizar is an ordinary form: its buttons and fields keep normal focus.
+  if ((e.target as Element).closest('button') && !(e.target as Element).closest('.panel, .p-peek-back')) e.preventDefault();
 });
 
 window.addEventListener('keydown', (e) => {
+  // While Personalizar is open, keys belong to it.
+  if (setup?.isOpen) return;
   sfx.unlock();
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
@@ -889,6 +1046,10 @@ window.addEventListener('keydown', (e) => {
     act(e.key === '1' ? 'order1' : 'order2');
   } else if (e.key.toLowerCase() === 'n' && state.phase === 'title' && pendingSave) {
     act('newgame');
+  } else if (e.key.toLowerCase() === 'p' && state.phase === 'title') {
+    act('setup');
+  } else if (e.key.toLowerCase() === 'u' && state.phase === 'title') {
+    act('update');
   }
 });
 
@@ -899,18 +1060,50 @@ function meterLoop(): void {
 }
 
 async function boot(): Promise<void> {
+  // Screen readers and the browser's own tools read the page in the game's language.
+  document.documentElement.lang = SETTINGS.language;
   // The wheel and the bottle label draw text on canvases, so the font must be ready.
   await document.fonts.load('64px Bungee').catch(() => undefined);
   stage = new Stage(document.getElementById('stage') as HTMLCanvasElement);
-  // Load the sounds now; they stay silent until the first click or key press.
-  sfx.unlock();
   // A logo dropped into public/local/ wins over the one in config.ts; with neither, the lettering shows.
-  for (const file of [...LOCAL_LOGOS, CONFIG.logoImage].filter(Boolean)) {
-    logoSrc = await loadLogo(`${import.meta.env.BASE_URL}${file}`, CONFIG.logoCutout);
+  // It's looked for before the sounds load, so the title screen doesn't wait behind them.
+  for (const file of [...LOCAL_LOGOS, SETTINGS.logoImage].filter(Boolean)) {
+    logoSrc = await loadLogo(`${import.meta.env.BASE_URL}${file}`, SETTINGS.logoCutout);
     if (logoSrc) break;
   }
   render();
+  // Load the sounds now; they stay silent until the first click or key press.
+  sfx.unlock();
   meterLoop();
+  setup = new Setup({
+    apply(next) {
+      applySettings(next);
+      followLanguage();
+      derive();
+      document.documentElement.lang = SETTINGS.language;
+      // A game in progress carries on only if its rules and prizes are unchanged.
+      pendingSave = loadSave();
+      render();
+    },
+    preview(next) {
+      preview = next;
+      render();
+    },
+    closed() {
+      preview = null;
+      refocusSetup = true;
+      render();
+    },
+    test() {
+      sfx.unlock();
+      sfx.play('vitoria');
+      confetti.burst(180);
+    },
+    game: savedGame,
+  });
+  offline = startOffline(() => {
+    if (state.phase === 'title') render();
+  });
   if (import.meta.env.DEV) Object.assign(window, { game: { stage, sfx, getState: () => state } });
 }
 

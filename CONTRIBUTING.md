@@ -43,15 +43,19 @@ pnpm dev          # http://localhost:5173
 | Path | What lives there |
 | --- | --- |
 | `src/game.ts` | The rules: rounds, bids, the wheel, the Montra Final. Pure functions, unit-tested in `game.test.ts`. |
+| `src/rules.ts` | The ways to play (Clássico, Rápido, Miúdos) and how a preset and single rules combine. Unit-tested in `rules.test.ts`. |
+| `src/settings.ts` | The settings a game uses: `src/config.ts`, with a setup saved in the browser on top. Everything read from storage is checked field by field. |
 | `src/main.ts` | Rendering, input and the flow between screens. |
-| `src/stage.ts`, `src/models.ts` | The three.js stage and the procedural 3D prizes. |
+| `src/stage.ts`, `src/models.ts` | The three.js stage, the procedural 3D prizes and the framed prize photo. |
 | `src/wheel.ts` | The wheel. |
 | `src/sfx.ts` | Sound cues: your own files if present, otherwise synthesised. |
 | `src/confetti.ts` | Confetti. |
 | `src/config.ts`, `src/presets/` | Event setup: prizes, prices, names. |
-| `src/strings.ts` | Every word shown on screen. |
+| `src/offline.ts` | Keeps the game in the browser for playing with no internet (a service worker from `vite-plugin-pwa`), and offers new versions on the title screen. Tested in `e2e/offline.spec.ts`. |
+| `src/setup.ts` | Personalizar: the side panel that edits the setup. Each change is applied to the stage at once and stored as you go; a prize still missing its name or price is kept as a draft until it is finished. The stage beside it previews what is being edited. Tested in `e2e/setup.spec.ts`. |
+| `src/i18n/` | Every word shown on screen, one file per language. `src/strings.ts` picks the game's language. See [`docs/translations.md`](docs/translations.md). |
 | `public/local/` | Your own logo and sounds. Ignored by git. |
-| `e2e/` | Browser tests (Playwright). |
+| `e2e/` | Browser tests (Playwright), including the offline and accessibility checks. |
 | `scripts/` | Asset guard and release helpers. |
 
 ## Making a change
@@ -63,7 +67,7 @@ pnpm dev          # http://localhost:5173
    - Anything that moves respects **`prefers-reduced-motion`**. Test it (Chrome DevTools → Rendering → Emulate CSS media feature).
    - Use semantic HTML: real `<button>`s, headings, labels, `aria-live` for things the screen announces.
    - No new network requests at runtime. No analytics, no CDNs, no external fonts: it must work offline and collect nothing.
-3. **Text.** All on-screen text lives in `src/strings.ts`. Never hard-code Portuguese in `main.ts`.
+3. **Text.** All on-screen text lives in `src/i18n/`, in every language. Never hard-code words in `main.ts`; a new line goes into all four files.
 4. **Assets.** Every image, sound, font or 3D model you commit must be **yours or openly licensed**, and listed in [ASSETS.md](ASSETS.md) with its source and licence. CI fails otherwise.
    **Never commit** TV logos, show music, brand names, product photos or anything you found on the web. Those belong in `public/local/`, which git ignores.
 5. **Tests.** Game rules get unit tests next to the code (`*.test.ts`). A change to what happens on screen gets an end-to-end test in `e2e/` when it's practical.
@@ -86,6 +90,7 @@ Every pull request runs [CI](.github/workflows/ci.yml). Nothing is merged unless
 | Asset guard | No image, sound or font slips in without a known source and licence. This is what keeps the repo safe to share. |
 | Build | The production build works. |
 | End-to-end tests | A real browser plays the game on desktop, with reduced motion and on a phone, and fails on any console error. |
+| Accessibility | [axe-core](https://github.com/dequelabs/axe-core) checks every setup step, the title screen, a round, the wheel, the Montra Final and the end screen against WCAG 2.2 AA (`e2e/a11y.spec.ts`). It doesn't replace trying it with a keyboard and a screen reader. |
 
 If the end-to-end job fails, open the run, download the **playwright-report** artifact and open `index.html`: it has a trace, screenshot and video of what went wrong.
 Vercel also deploys a **preview** of every pull request, so you can try the change on a phone before it's merged.

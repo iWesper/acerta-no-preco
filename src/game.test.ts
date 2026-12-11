@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WHEEL_VALUES, bidWinner, formatEuro, parseBid, rankWheel, runnerUp, wheelScore, wheelSeats } from './game';
+import { WHEEL_VALUES, bidWinner, closestWinners, parseBid, rankBids, rankWheel, runnerUp, wheelScore, wheelSeats } from './game';
 
 describe('parseBid', () => {
   it('accepts comma, dot and euro sign', () => {
@@ -13,13 +13,6 @@ describe('parseBid', () => {
     expect(parseBid('abc')).toBeNull();
     expect(parseBid('0')).toBeNull();
     expect(parseBid('1,234')).toBeNull();
-  });
-});
-
-describe('formatEuro', () => {
-  it('pads cents', () => {
-    expect(formatEuro(1205)).toBe('12,05 €');
-    expect(formatEuro(500)).toBe('5,00 €');
   });
 });
 
@@ -115,5 +108,45 @@ describe('wheel', () => {
       { id: 3, key: [0] },
     ]);
     expect(r.tied).toEqual([]);
+  });
+});
+
+describe('bid rules', () => {
+  it('closest: the nearest bid wins even when over', () => {
+    expect(bidWinner([1000, 1550, 1200], 1499, 'closest')).toBe(1);
+  });
+  it('closest: there is always a winner', () => {
+    expect(bidWinner([1500, 2000], 1499, 'closest')).toBe(0);
+  });
+  it('closest: at the same distance, the bid under wins', () => {
+    expect(bidWinner([1100, 900], 1000, 'closest')).toBe(1);
+  });
+  it('closest: the runner-up is the next nearest', () => {
+    expect(runnerUp([1000, 1550, 1200], 1499, 'closest')).toBe(2);
+  });
+  it('rankBids orders every bid from best to worst', () => {
+    expect(rankBids([1000, 1600, 1400, 2500], 1499)).toEqual([2, 0, 1, 3]);
+    expect(rankBids([1000, 1600, 1400, 2500], 1499, 'closest')).toEqual([2, 1, 0, 3]);
+  });
+});
+
+describe('closestWinners', () => {
+  const wins = [
+    { playerId: 0, bid: 900, price: 1000 }, // 10 % off
+    { playerId: 1, bid: 4900, price: 5000 }, // 2 % off
+    { playerId: 2, bid: 1900, price: 2000 }, // 5 % off
+  ];
+  it('picks the two winners closest to their price, as a share of it', () => {
+    expect(closestWinners(wins)).toEqual([1, 2]);
+  });
+  it('an equal share goes to the earlier round', () => {
+    expect(closestWinners([
+      { playerId: 5, bid: 90, price: 100 },
+      { playerId: 6, bid: 900, price: 1000 },
+      { playerId: 7, bid: 450, price: 500 },
+    ])).toEqual([5, 6]);
+  });
+  it('counts a bid over the price by how far over it is', () => {
+    expect(closestWinners([{ playerId: 0, bid: 1100, price: 1000 }, { playerId: 1, bid: 950, price: 1000 }], 1)).toEqual([1]);
   });
 });

@@ -54,7 +54,7 @@ Every step has a gold button that says what happens next, and the keyboard does 
 <td width="33%" valign="top">
 
 ### 🎁 Your prizes, your night
-Prizes, prices and the event name live in one file. Bring your own logo and sounds without committing them.
+A short setup in the browser: your event, your way to play, your prizes with their real prices and photos. Save it to a file to take it to another laptop.
 
 </td>
 </tr>
@@ -105,6 +105,18 @@ There's one round per prize. The last prize is the **Montra Final** (the final s
 
 Nobody wins twice, and the end screen lists every winner with their prize. `wheelEntrants` in [`src/config.ts`](src/config.ts) changes who spins: `'runnerUp'`, `'losers'` (everyone who didn't win) or `'everyone'`.
 
+### Ways to play
+
+A full show with the wheel takes a while. Pick a shorter one with `preset` in [`src/config.ts`](src/config.ts):
+
+| Preset | Who wins a round | The wheel | Montra Final |
+| --- | --- | --- | --- |
+| `'classico'` (default) | Closest **without going over** | ✅ | ✅ the two best on the wheel |
+| `'rapido'` | Closest **without going over** | — | ✅ the two round winners who came closest to their price |
+| `'miudos'` | Closest, **even if over**, so there's always a winner | — | — every prize is a normal round |
+
+"Closest to their price" counts as a share of the price, so a 1 € miss on a 10 € prize counts the same as a 10 € miss on a 100 € one. Any single rule can still be changed on its own with `bidRule` (`'under'` or `'closest'`), `wheel` and `final`.
+
 ### Controls
 
 | Key | What it does |
@@ -113,6 +125,7 @@ Nobody wins twice, and the end screen lists every winner with their prize. `whee
 | <kbd>Space</kbd> | Spin the wheel. The strength is wherever the bar is when you press. |
 | <kbd>1</kbd> / <kbd>2</kbd> | Montra Final: bid first or second |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo the last step |
+| <kbd>P</kbd> | On the title screen: open the setup |
 
 **Undo**, **New game** (it asks for a second click) and **Full screen** sit in the bottom-left corner. Anything that moves respects reduced motion.
 
@@ -125,9 +138,15 @@ Pick whichever fits. None of them costs anything.
 
 <br>
 
-Open **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)** on the laptop connected to the projector, press <kbd>F11</kbd> for full screen and press any key to wake the sound.
+Open **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)** on the laptop connected to the projector, and press any key to wake the sound. **Começar** goes full screen by itself.
 
-It comes with demo prizes. Perfect for trying it out, or for a night where the prizes don't matter. For your own prizes, use B or C.
+It opens with an example show, ready to play. **Personalizar**, next to **Começar**, opens a panel beside the stage: the event, the way to play and the prizes, with photos if you like, and the stage shows each change as you make it. Everything is kept in that browser as you go, and deleting something can be undone. **Guardar num ficheiro** saves the whole setup, photos included, so the laptop on stage can open it. The prices are the secret of the show, so prepare them away from the projector; the panel keeps them hidden until you ask to see one.
+
+<img src="docs/screens/setup.jpg" alt="Personalizar: a panel on the left edits a prize named Balão de Natal, with its price hidden and a choice of photo or model for the pedestal, while the stage on the right shows that prize on its pedestal" width="100%">
+
+Open it once with internet and it keeps working without: the title screen says **Pronto para jogar sem internet** when it's ready. You can also install it as an app from the browser's menu.
+
+Need a permanent link with your prizes built in, or your own logo and sounds? Use B or C.
 
 </details>
 
@@ -145,7 +164,7 @@ You get your own link. Every time you edit `config.ts` on GitHub, the site updat
 </details>
 
 <details>
-<summary><b>C. On your laptop</b> — for your own logo and sounds, or a hall with no wifi</summary>
+<summary><b>C. On your laptop</b> — for your own logo and sounds</summary>
 
 <br>
 
@@ -166,11 +185,11 @@ Open the address it prints. `pnpm dev` is the same with live reload, for while y
 
 | What | Where |
 | --- | --- |
-| Event name, prizes, prices, who spins the wheel | [`src/config.ts`](src/config.ts) |
+| Event name, prizes, prices, way to play, who spins the wheel | **Personalizar** on the title screen, no code needed. For a copy that always starts with your show: [`src/config.ts`](src/config.ts) |
 | Your logo and sounds, kept out of git | [`public/local/`](public/local/README.md) |
-| Every word on screen (to reword or translate) | [`src/strings.ts`](src/strings.ts) |
+| The language, and every word on screen | `language` in [`src/config.ts`](src/config.ts); the words are in [`src/i18n/`](src/i18n/), one file per language |
 | Sound cues and their file names | [`public/sfx/README.md`](public/sfx/README.md) |
-| 3D prize models | [`src/models.ts`](src/models.ts). Prizes without a model get `model: 'gift'`, a wrapped box. |
+| What stands on the pedestal | `model` on each prize in [`src/config.ts`](src/config.ts): `'gift'` (a wrapped box), `'basket'` (a hamper), `'envelope'` (a voucher or money) or `'wine'` (a bottle) suit most prizes. Or add `photo: 'local/prizes/bike.jpg'` to show a photo of the real prize in a frame. |
 | The credit line at the foot of the screen | `showCredit` in [`src/config.ts`](src/config.ts). It'd be lovely if you kept it, but it's your stage. |
 
 [`src/presets/magusto-2026.ts`](src/presets/magusto-2026.ts) is the setup from the game's first night, as a real-world example.
@@ -191,7 +210,7 @@ Not in this repository, and not on a public website: they belong to their owners
 
 <br>
 
-The online versions (A and B) need it to load. Once the page is open it doesn't make any more requests, but a reload needs the connection again. For a hall with no wifi, run it on your laptop (option C): it works fully offline.
+Only the first time. Open the game once with a connection, wait for **Pronto para jogar sem internet** at the foot of the title screen, and from then on it loads and plays with no internet at all, reloads included. Do it on the laptop that goes on stage, in the browser you'll use there. A new version is offered on the title screen and only installs when you click **Atualizar**, never in the middle of a show.
 
 </details>
 
@@ -205,11 +224,11 @@ Any laptop that runs a current Chrome, Edge or Firefox. Rehearse once on the lap
 </details>
 
 <details>
-<summary><b>Can I translate it?</b></summary>
+<summary><b>Which languages does it speak?</b></summary>
 
 <br>
 
-Yes. Every word on screen is in [`src/strings.ts`](src/strings.ts). Copy it, translate the values and keep the keys. A pull request with a translation is very welcome.
+Português (Portugal), English, Português (Brasil) and Español. It follows the browser's language, and `language` in [`src/config.ts`](src/config.ts) fixes one. The Brazilian Portuguese and Spanish are in beta until a native speaker has checked them. [`docs/translations.md`](docs/translations.md) has the words used in each and how to add another language. Prices are always in euros.
 
 </details>
 
@@ -225,11 +244,10 @@ It's in the bottom-right corner of the title screen. [CHANGELOG.md](CHANGELOG.md
 ## Roadmap
 
 - [x] **v1**: the full show, config file, own logo and sounds, saved games, phone layout
-- [ ] A setup screen in the browser, so prizes can be changed without touching code
+- [x] **1.1**: ways to play, prize photos, four languages, Personalizar with a live preview, offline play
 - [ ] A complete sound set synthesised in code, so it sounds like a show with no audio files at all
-- [ ] Translations
 
-Ideas are welcome in [issues](https://github.com/iWesper/acerta-no-preco/issues/new/choose).
+Ideas are welcome in [issues](https://github.com/iWesper/acerta-no-preco/issues/new/choose), or by email to [hello@luiscosta.dev](mailto:hello@luiscosta.dev).
 
 ## Contributing
 
@@ -262,18 +280,23 @@ Released under the [MIT License](LICENSE).
 
 ### Três formas de o usar
 
-1. **Jogar já:** abre **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)**, carrega em <kbd>F11</kbd> e numa tecla para ligar o som. Vem com prémios de exemplo.
+1. **Jogar já:** abre **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)**. Começa com um exemplo pronto a jogar. Em **Personalizar** mudas o evento, a forma de jogar e os prémios, com fotos se quiseres, e o palco mostra cada mudança. Carrega numa tecla para ligar o som; **Começar** põe o ecrã inteiro.
 2. **A tua cópia online, sem instalar nada:** faz *Fork* deste repositório no GitHub, edita os prémios em [`src/config.ts`](src/config.ts) diretamente no site (o lápis ✏️) e importa o teu *fork* no [Vercel](https://vercel.com). Ficas com o teu próprio link, e cada alteração no GitHub atualiza o site.
-3. **No teu computador:** instala o [Node.js 22](https://nodejs.org) e o [pnpm](https://pnpm.io), e na pasta do projeto corre `pnpm install` e `pnpm build && pnpm preview`. É a opção para usar o teu logótipo e os teus sons, ou para um salão sem internet.
+3. **No teu computador:** instala o [Node.js 22](https://nodejs.org) e o [pnpm](https://pnpm.io), e na pasta do projeto corre `pnpm install` e `pnpm build && pnpm preview`. É a opção para usar o teu logótipo e os teus sons.
+
+Sem internet no salão? Abre o jogo uma vez com internet, no computador e no browser que vais usar, e espera por **Pronto para jogar sem internet** no ecrã inicial. A partir daí funciona sem ligação.
 
 ### Preparar a tua festa
 
-- **Prémios, preços e nome da festa:** em [`src/config.ts`](src/config.ts). O último prémio da lista é o da Montra Final.
+- **Sem mexer em código:** carrega em **Personalizar** no ecrã inicial. Fica guardado neste browser à medida que mudas, e o que apagares pode ser desfeito. **Guardar num ficheiro** leva tudo, fotos incluídas, para outro computador. Os preços são segredo: prepara longe do projetor.
+- **Prémios, preços e nome da festa, no código:** em [`src/config.ts`](src/config.ts), para uma cópia que já arranca com a tua festa. Com Montra Final, o último prémio da lista é o dela.
+- **Forma de jogar:** `preset` em [`src/config.ts`](src/config.ts). **Clássico** é o espetáculo completo, com a roda e a Montra Final. **Rápido** salta a roda: vão à final os dois vencedores que ficaram mais perto do preço. **Miúdos** dá o prémio a quem ficar mais perto, mesmo que passe, e não tem roda nem final.
+- **O que aparece no pedestal:** `model` em cada prémio (`'gift'` caixa, `'basket'` cabaz, `'envelope'` vale, `'wine'` garrafa), ou `photo` com uma fotografia do prémio verdadeiro em `public/local/prizes/`.
 - **Logótipo e sons próprios:** na pasta [`public/local/`](public/local/README.md). Ficam só no teu computador. Usa apenas ficheiros que tenhas direito a usar.
-- **Textos do ecrã:** todos em [`src/strings.ts`](src/strings.ts).
+- **Língua:** o jogo segue a língua do browser (português, inglês, português do Brasil ou espanhol), ou fixa-a com `language` em [`src/config.ts`](src/config.ts). Os textos estão em [`src/i18n/`](src/i18n/).
 
 ### Durante o espetáculo
 
 Há sempre um botão dourado com o passo seguinte. <kbd>Enter</kbd> faz o mesmo, <kbd>Espaço</kbd> roda a roda, <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz. Se a página recarregar, o jogo continua de onde estava. A versão aparece no canto do ecrã inicial.
 
-Dúvidas ou ideias? Abre um [*issue*](https://github.com/iWesper/acerta-no-preco/issues/new/choose): respondemos quando pudermos. Queres ajudar? Lê o [CONTRIBUTING.md](CONTRIBUTING.md#em-português).
+Dúvidas ou ideias? Abre um [*issue*](https://github.com/iWesper/acerta-no-preco/issues/new/choose) ou escreve para [hello@luiscosta.dev](mailto:hello@luiscosta.dev): respondemos quando pudermos. Queres ajudar? Lê o [CONTRIBUTING.md](CONTRIBUTING.md#em-português).

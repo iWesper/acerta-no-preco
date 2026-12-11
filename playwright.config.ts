@@ -12,9 +12,18 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: CI,
   retries: CI ? 1 : 0,
+  // On CI the 3D stage is drawn in software. Two pages drawing at once left each one waiting
+  // up to 15 s for a frame, so tests failed on timing alone; one at a time is steadier.
+  workers: CI ? 1 : undefined,
   reporter: CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // The game follows the browser's language; the tests are written against the Portuguese text.
+    locale: 'pt-PT',
+    // A first visit opens the setup guide; the game tests start as a returning visitor.
+    storageState: { cookies: [], origins: [{ origin: `http://localhost:${PORT}`, localStorage: [{ name: 'acerta-no-preco:welcomed', value: '1' }] }] },
+    // The offline cache is tested on its own (e2e/offline.spec.ts); elsewhere it would only slow tests down.
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     // The prizes and the wheel are drawn with WebGL; headless Chromium needs its software renderer.

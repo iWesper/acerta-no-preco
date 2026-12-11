@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { CONFIG } from './config';
-import { buildPrize, type Model } from './models';
+import type { Prize } from './config';
+import { SETTINGS } from './settings';
+import { buildPhoto, buildPrize, type Model } from './models';
 import { Wheel } from './wheel';
 
 type Mode = 'none' | 'prize' | 'wheel';
@@ -10,6 +11,9 @@ type Mode = 'none' | 'prize' | 'wheel';
 const backOut = (x: number): number => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 
 const PEDESTAL_TOP = 0.35;
+
+/** With reduced motion the prize appears without the pop and the turntable barely moves. */
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 /** The 3D set: a turntable that presents the prizes, and the big wheel. */
 export class Stage {
@@ -20,12 +24,18 @@ export class Stage {
   private showcase = new THREE.Group();
   private turntable = new THREE.Group();
   private holder = new THREE.Group();
-  private prizes = new Map<number, Model>();
+  /** Built prizes, by what they look like (model and photo), so an edited prize is rebuilt. */
+  private prizes = new Map<string, Model>();
+  /** Photos that could not be loaded; their prizes fall back to their model. */
+  private brokenPhotos = new Set<string>();
   private mode: Mode = 'none';
-  private prizeIdx = -1;
+  /** The prize on the turntable: its look, and the prize itself. */
+  private shown: { key: string; prize: Pick<Prize, 'model' | 'photo'> } | null = null;
   private entered = 0;
   private wheelEntered = 0;
   private last = performance.now() / 1000;
+  /** An empty stage is drawn once, then left alone until something changes. */
+  private blankDrawn = false;
   private width = 1;
   private height = 1;
 
@@ -67,22 +77,32 @@ export class Stage {
     this.showcase.visible = false;
     this.wheel.group.visible = false;
 
-    window.addEventListener('resize', () => this.resize());
+    // The stage can be narrower than the window (Personalizar sits beside it), so it follows its own size.
+    new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
     this.renderer.setAnimationLoop(() => this.frame());
   }
 
-  /** Shows one prize on the turntable (with an entrance), or hides it with null. */
+  /** Shows one of the game's prizes on the turntable (with an entrance), or hides it with null. */
   showPrize(idx: number | null): void {
-    if (idx === null) {
+    this.present(idx === null ? null : SETTINGS.prizes[idx]);
+  }
+
+  /**
+   * Shows any prize, played or still being written (Personalizar shows the one being
+   * edited). The same prize stays put; a new look makes its entrance.
+   */
+  present(prize: Pick<Prize, 'model' | 'photo'> | null): void {
+    if (!prize) {
       if (this.mode === 'prize') this.setMode('none');
       return;
     }
-    if (this.mode === 'prize' && this.prizeIdx === idx) return;
+    const key = this.keyOf(prize);
+    if (this.mode === 'prize' && this.shown?.key === key) return;
     this.setMode('prize');
-    this.prizeIdx = idx;
+    this.shown = { key, prize };
     this.holder.clear();
-    this.holder.add(this.prize(idx).object);
+    this.holder.add(this.prize(prize).object);
     this.turntable.rotation.y = 0;
     this.entered = performance.now() / 1000;
   }
@@ -103,14 +123,24 @@ export class Stage {
 
   private setMode(mode: Mode): void {
     this.mode = mode;
+    this.blankDrawn = false;
     this.showcase.visible = mode === 'prize';
     this.wheel.group.visible = mode === 'wheel';
   }
 
-  private prize(idx: number): Model {
-    let model = this.prizes.get(idx);
+  /** A photo that failed to load counts as no photo. */
+  private keyOf({ model, photo }: Pick<Prize, 'model' | 'photo'>): string {
+    return photo && !this.brokenPhotos.has(photo) ? `photo:${photo}` : `model:${model}`;
+  }
+
+  private prize(prize: Pick<Prize, 'model' | 'photo'>): Model {
+    const key = this.keyOf(prize);
+    let model = this.prizes.get(key);
     if (!model) {
-      model = buildPrize(CONFIG.prizes[idx].model);
+      const { photo } = prize;
+      model = key.startsWith('photo:') && photo ? buildPhoto(photo, () => this.photoFailed(photo)) : buildPrize(prize.model);
+      this.prizes.set(key, model);
+      if (model.fixedSize) return model;
       // Normalise every prize to the same footprint on the turntable.
       const obj = model.object;
       const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
@@ -118,23 +148,41 @@ export class Stage {
       const box = new THREE.Box3().setFromObject(obj);
       const centre = box.getCenter(new THREE.Vector3());
       obj.position.set(-centre.x, -box.min.y, -centre.z);
-      this.prizes.set(idx, model);
     }
     return model;
   }
 
+  /** A photo that can't be read: show the prize's model instead, straight away if it's on stage. */
+  private photoFailed(photo: string): void {
+    this.brokenPhotos.add(photo);
+    this.prizes.delete(`photo:${photo}`);
+    if (this.mode === 'prize' && this.shown?.prize.photo === photo) {
+      this.shown.key = this.keyOf(this.shown.prize);
+      this.holder.clear();
+      this.holder.add(this.prize(this.shown.prize).object);
+    }
+  }
+
   private resize(): void {
-    this.width = window.innerWidth;
-    this.height = window.innerHeight;
+    const canvas = this.renderer.domElement;
+    this.width = canvas.clientWidth || window.innerWidth;
+    this.height = canvas.clientHeight || window.innerHeight;
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
+    this.blankDrawn = false;
   }
 
   private frame(): void {
     const now = performance.now() / 1000;
     const dt = Math.min(0.05, now - this.last);
     this.last = now;
+    // Nothing on stage (the title screen, most of Personalizar): clear it once and stop
+    // drawing, so an idle stage costs nothing and the page around it stays responsive.
+    if (this.mode === 'none') {
+      if (this.blankDrawn) return;
+      this.blankDrawn = true;
+    }
     const { width: w, height: h } = this;
     const aspect = w / h;
     const portrait = aspect < 1;
@@ -143,14 +191,20 @@ export class Stage {
       THREE.MathUtils.radToDeg(2 * Math.atan(Math.max(Math.tan(THREE.MathUtils.degToRad(base / 2)), halfWidth / distance / aspect)));
 
     if (this.mode === 'prize') {
-      const model = this.prize(this.prizeIdx);
+      const model = this.prize(this.shown!.prize);
       // Entrance: grows past full size and settles, stretching tall on the way
       // up and squashing wide as it lands, while the turntable spins down.
-      const t = Math.min(1, (now - this.entered) / 1.5);
+      const t = calm.matches ? 1 : Math.min(1, (now - this.entered) / 1.5);
       const grow = Math.max(0.001, backOut(Math.min(1, t / 0.55)));
       const wobble = Math.sin(t * Math.PI * 3) * Math.pow(1 - t, 2) * 0.16;
       this.holder.scale.set(grow * (1 - wobble / 2), grow * (1 + wobble), grow * (1 - wobble / 2));
-      this.turntable.rotation.y += dt * (0.55 + Math.pow(1 - t, 3) * 10);
+      if (model.facesFront) {
+        // A flat prize spins in, then sways gently so its front stays to the audience.
+        const spinIn = Math.pow(1 - t, 3) * Math.PI * 4;
+        this.turntable.rotation.y = spinIn + Math.sin(now * 0.6) * (calm.matches ? 0.08 : 0.32);
+      } else {
+        this.turntable.rotation.y += dt * (calm.matches ? 0.15 : 0.55 + Math.pow(1 - t, 3) * 10);
+      }
       this.holder.position.y = PEDESTAL_TOP + (model.floats ? 0.25 + Math.sin(now * 1.4) * 0.07 : 0);
       model.update?.(now);
       this.camera.fov = fov(30, 2.3, 11.5);

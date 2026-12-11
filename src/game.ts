@@ -13,46 +13,52 @@ export function parseBid(raw: string): number | null {
   return cents > 0 ? cents : null;
 }
 
-export function formatEuro(cents: number): string {
-  return `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, '0')} €`;
+/**
+ * How a round is won:
+ *  - 'under':   the closest bid without going over; if everyone is over, they bid again
+ *  - 'closest': the closest bid, over or under; at the same distance, the bid under wins
+ */
+export type BidRule = 'under' | 'closest';
+
+/** Bid indices from best to worst under a rule. Equal bids keep their order. */
+export function rankBids(bids: number[], price: number, rule: BidRule = 'under'): number[] {
+  const distance = (b: number) => Math.abs(price - b);
+  return bids
+    .map((_, i) => i)
+    .sort((x, y) => {
+      const [a, b] = [bids[x], bids[y]];
+      const [aUnder, bUnder] = [a <= price, b <= price];
+      if (rule === 'under' && aUnder !== bUnder) return aUnder ? -1 : 1;
+      return distance(a) - distance(b) || Number(bUnder) - Number(aUnder) || x - y;
+    });
 }
 
-/** Index of the bid closest to the price without going over, or -1 if all are over. */
-export function bidWinner(bids: number[], price: number): number {
-  let best = -1;
-  bids.forEach((b, i) => {
-    if (b <= price && (best < 0 || b > bids[best])) best = i;
-  });
-  return best;
+/** Index of the winning bid, or -1 when nobody wins (everyone over, under the 'under' rule). */
+export function bidWinner(bids: number[], price: number, rule: BidRule = 'under'): number {
+  const best = rankBids(bids, price, rule)[0];
+  if (best === undefined) return -1;
+  return rule === 'under' && bids[best] > price ? -1 : best;
 }
 
 /** Who earns a seat at the wheel from a round. */
 export type WheelRule = 'runnerUp' | 'losers' | 'everyone';
 
 /**
- * Index of the second-best bid: the closest to the price without going over,
- * after the winner. If every other bid is over, the one that is least over.
- * -1 when there is nobody but the winner.
+ * Index of the second-best bid, after the winner: under the 'under' rule, the
+ * closest without going over, or if every other bid is over, the one that is
+ * least over. -1 when there is nobody but the winner.
  */
-export function runnerUp(bids: number[], price: number): number {
-  const winner = bidWinner(bids, price);
-  let best = -1;
-  bids.forEach((b, i) => {
-    if (i === winner) return;
-    if (best < 0) return void (best = i);
-    const cur = bids[best];
-    const better = b <= price ? cur > price || b > cur : cur > price && b < cur;
-    if (better) best = i;
-  });
-  return best;
+export function runnerUp(bids: number[], price: number, rule: BidRule = 'under'): number {
+  const winner = bidWinner(bids, price, rule);
+  return rankBids(bids, price, rule).find((i) => i !== winner) ?? -1;
 }
 
 /** Indices of the bidders who go on to the wheel after a round is won. */
-export function wheelSeats(bids: number[], price: number, rule: WheelRule): number[] {
-  const winner = bidWinner(bids, price);
+export function wheelSeats(bids: number[], price: number, rule: WheelRule, bidRule: BidRule = 'under'): number[] {
+  const winner = bidWinner(bids, price, bidRule);
   if (rule === 'everyone') return bids.map((_, i) => i);
   if (rule === 'losers') return bids.map((_, i) => i).filter((i) => i !== winner);
-  const second = runnerUp(bids, price);
+  const second = runnerUp(bids, price, bidRule);
   return second < 0 ? [] : [second];
 }
 
@@ -91,4 +97,25 @@ export function rankWheel(entries: WheelEntry[], cut = 2): { sorted: number[]; t
     if (group.length > 1 && first < cut) tied.push(s[i].id);
   }
   return { sorted: s.map((e) => e.id), tied };
+}
+
+export interface RoundWin {
+  playerId: number;
+  /** The winning bid and the real price, in cents. */
+  bid: number;
+  price: number;
+}
+
+/**
+ * The finalists when there is no wheel: the round winners whose winning bid
+ * came closest to its price, measured as a share of the price so cheap and
+ * dear prizes count the same. At an equal share, the earlier round goes first.
+ */
+export function closestWinners(wins: RoundWin[], count = 2): number[] {
+  const share = (w: RoundWin) => Math.abs(w.price - w.bid) / w.price;
+  return wins
+    .map((w, i) => ({ id: w.playerId, share: share(w), i }))
+    .sort((a, b) => a.share - b.share || a.i - b.i)
+    .slice(0, count)
+    .map((w) => w.id);
 }

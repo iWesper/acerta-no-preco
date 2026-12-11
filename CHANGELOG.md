@@ -5,6 +5,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
+### Added
+
+- **Ways to play**, with `preset` in `src/config.ts`: **Clássico** (the full show, as before), **Rápido** (no wheel: the two round winners who came closest to their price play the Montra Final) and **Miúdos** (the closest bid wins even if over, and every prize is a normal round). `bidRule`, `wheel` and `final` change one rule at a time.
+- **Prize photos**: `photo` on a prize shows a photo of the real thing in a gold frame on the pedestal. If it can't be loaded, the prize's model shows instead.
+- **Two new prize models** that suit most prizes: `'basket'`, a hamper full of good things, and `'envelope'`, a voucher envelope with a wax seal.
+- **Four languages**: Português (Portugal), English, Português (Brasil) and Español, the last two in beta. The game follows the browser's language, and `language` in `src/config.ts` fixes one. Prices are written the way each language writes them (`12,49 €`, `€12.49`).
+- **Personalizar.** Next to **Começar** on the title screen (or <kbd>P</kbd>), a panel beside the stage changes the event, the way to play and the prizes (name, real price, what stands on the pedestal, and a photo from the computer or phone). The stage is the preview: the title, the order of the show with its rough length, and each prize on its pedestal follow what is being edited. Changes are kept as you go; deleting a prize, **Repor o exemplo** and opening a file can be undone. Prices stay hidden unless asked for. A prize missing its name or price is kept, and **Começar** opens it before the show starts. **Testar som e imagem** checks the projector and speakers. On a first visit, a line under the buttons says the show is an example.
+- **Setup files**: **Guardar num ficheiro** saves the whole setup, photos included, and **Abrir um ficheiro** opens it on another computer. Files from a newer version of the game say so instead of half-loading.
+- A setup saved in the browser goes on top of `src/config.ts`.
+- **Começar** goes full screen, so there is no key to remember on the night.
+- **Plays with no internet.** After one visit online the whole game is kept in the browser, 3D, fonts and sounds included, and the title screen says when it's ready. It can be installed as an app. A new version is offered on the title screen (**Atualizar**, or <kbd>U</kbd>) and never replaces the running one by itself.
+
+### Changed
+
+- A game saved under other rules, or with a different number of prizes, starts fresh instead of resuming.
+- With reduced motion, the prize appears without its pop and the turntable barely moves.
+- The event's words and the prizes in `src/config.ts` are optional: left out, an example shows in the game's language. Setups that set them keep them.
+- The on-screen text moved from `src/strings.ts` to `src/i18n/`, one file per language.
+- The title screen shows up before the sounds have loaded, so it no longer waits on a slow laptop.
+
 ## [1.0.0] - 2026-12-10
 
 ### Added
@@ -24,5 +46,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A credit line on the title and end screens, which `showCredit` turns off.
 - The version number on the title screen, and a favicon.
 
-[Unreleased]: https://github.com/iWesper/acerta-no-preco/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/iWesper/acerta-no-preco/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/iWesper/acerta-no-preco/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/iWesper/acerta-no-preco/releases/tag/v1.0.0
