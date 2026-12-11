@@ -1047,8 +1047,9 @@ header {
   box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.55);
 }
 .setup[open] { display: flex; animation: setup-in 0.28s var(--out); }
-.setup::backdrop { background: rgba(2, 8, 38, 0.72); backdrop-filter: blur(3px); }
-/* The lights and beams behind hold still while the setup is open, so the blur isn't redone every frame. */
+/* No blur behind: on a laptop without a graphics card it made every change in the setup slow. */
+.setup::backdrop { background: rgba(2, 8, 38, 0.82); }
+/* The lights and beams behind hold still while the setup is open; nobody is watching them. */
 .setup-open body > :not(dialog),
 .setup-open body > :not(dialog) * { animation-play-state: paused !important; }
 @keyframes setup-in {
