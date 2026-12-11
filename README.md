@@ -142,6 +142,8 @@ Open **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)** on th
 
 The first time, a four-step setup asks for your event, the way to play and your prizes, with photos if you like. It stays in that browser, and **Preparar** on the title screen changes it any time. **Guardar num ficheiro** saves the whole setup, photos included, so the laptop on stage can open it. The prices are the secret of the show, so prepare them away from the projector.
 
+<img src="docs/screens/setup.jpg" alt="The setup screen, step 3 of 4: a prize named Balão de Natal with its real price, what stands on the pedestal, and a button to choose a photo, under a warning to prepare the prices away from the projector" width="100%">
+
 Open it once with internet and it keeps working without: the title screen says **Pronto para jogar sem internet** when it's ready. You can also install it as an app from the browser's menu.
 
 Need a permanent link with your prizes built in, or your own logo and sounds? Use B or C.
@@ -242,7 +244,7 @@ It's in the bottom-right corner of the title screen. [CHANGELOG.md](CHANGELOG.md
 ## Roadmap
 
 - [x] **v1**: the full show, config file, own logo and sounds, saved games, phone layout
-- [ ] **1.1** ([milestone](https://github.com/iWesper/acerta-no-preco/milestone/1)): ways to play, prize photos, four languages, a setup screen, offline play
+- [x] **1.1**: ways to play, prize photos, four languages, a setup screen, offline play
 - [ ] A complete sound set synthesised in code, so it sounds like a show with no audio files at all
 
 Ideas are welcome in [issues](https://github.com/iWesper/acerta-no-preco/issues/new/choose), or by email to [hello@luiscosta.dev](mailto:hello@luiscosta.dev).

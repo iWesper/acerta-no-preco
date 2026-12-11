@@ -55,7 +55,7 @@ pnpm dev          # http://localhost:5173
 | `src/setup.ts` | The setup screen: the first-visit guide and the Preparar page, in a native `<dialog>`. It only stores settings and reloads; the game never changes while it is open. Tested in `e2e/setup.spec.ts`. |
 | `src/i18n/` | Every word shown on screen, one file per language. `src/strings.ts` picks the game's language. See [`docs/translations.md`](docs/translations.md). |
 | `public/local/` | Your own logo and sounds. Ignored by git. |
-| `e2e/` | Browser tests (Playwright). |
+| `e2e/` | Browser tests (Playwright), including the offline and accessibility checks. |
 | `scripts/` | Asset guard and release helpers. |
 
 ## Making a change
@@ -90,6 +90,7 @@ Every pull request runs [CI](.github/workflows/ci.yml). Nothing is merged unless
 | Asset guard | No image, sound or font slips in without a known source and licence. This is what keeps the repo safe to share. |
 | Build | The production build works. |
 | End-to-end tests | A real browser plays the game on desktop, with reduced motion and on a phone, and fails on any console error. |
+| Accessibility | [axe-core](https://github.com/dequelabs/axe-core) checks every setup step, the title screen, a round, the wheel, the Montra Final and the end screen against WCAG 2.2 AA (`e2e/a11y.spec.ts`). It doesn't replace trying it with a keyboard and a screen reader. |
 
 If the end-to-end job fails, open the run, download the **playwright-report** artifact and open `index.html`: it has a trace, screenshot and video of what went wrong.
 Vercel also deploys a **preview** of every pull request, so you can try the change on a phone before it's merged.
