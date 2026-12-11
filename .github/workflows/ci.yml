@@ -46,11 +46,17 @@ jobs:
           path: dist
           retention-days: 3
 
+  # The browser tests play whole shows in real time, one at a time (two 3D pages drawing on one
+  # machine fail on timing alone). Two machines each take half, so the wait is about halved.
   e2e:
-    name: Plays in a real browser
+    name: Plays in a real browser (part ${{ matrix.part }} of 2)
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -66,7 +72,7 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
       - name: End-to-end tests (desktop, reduced motion, phone)
-        run: pnpm test:e2e
+        run: pnpm test:e2e --shard=${{ matrix.part }}/2
         env:
           CI: true
       # Kept even on a pass: a test that only passed on its retry still left a trace of what went wrong.
@@ -74,8 +80,22 @@ jobs:
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.part }}
           path: |
             playwright-report
             test-results
           retention-days: 7
+
+  # One result for both halves, under the name the branch protection on main requires.
+  e2e-result:
+    name: Plays in a real browser
+    needs: e2e
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Both halves passed
+        run: |
+          if [ "${{ needs.e2e.result }}" != "success" ]; then
+            echo "::error::The browser tests did not pass (${{ needs.e2e.result }}). See the two 'part' jobs above."
+            exit 1
+          fi
