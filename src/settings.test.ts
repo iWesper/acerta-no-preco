@@ -6,13 +6,17 @@ const file = (settings: unknown, version = 1, app = SETUP_APP) => JSON.stringify
 
 describe('settings', () => {
   it('config.ts alone when nothing is stored', () => {
-    expect(loadSettings(CONFIG, null)).toEqual(CONFIG);
+    expect(loadSettings(CONFIG, null, ['pt-PT'])).toMatchObject(CONFIG);
   });
   it('a stored setup goes on top of config.ts', () => {
-    const s = loadSettings(CONFIG, readSetup(file({ preset: 'miudos', occasion: 'Festa' })));
+    const s = loadSettings(CONFIG, readSetup(file({ preset: 'miudos', occasion: 'Festa' })), ['pt-PT']);
     expect(s.preset).toBe('miudos');
     expect(s.occasion).toBe('Festa');
-    expect(s.prizes).toEqual(CONFIG.prizes);
+    expect(s.contestantsPerRound).toBe(CONFIG.contestantsPerRound);
+  });
+  it('a stored language wins over the browser', () => {
+    expect(loadSettings(CONFIG, readSetup(file({ language: 'pt-BR' })), ['en']).language).toBe('pt-BR');
+    expect(parseSettings({ language: 'fr' })).toEqual({});
   });
   it('ignores a setup from another app, a newer version, or broken JSON', () => {
     expect(readSetup(file({ preset: 'miudos' }, 1, 'other'))).toBeNull();

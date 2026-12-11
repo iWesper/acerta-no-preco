@@ -51,7 +51,7 @@ pnpm dev          # http://localhost:5173
 | `src/sfx.ts` | Sound cues: your own files if present, otherwise synthesised. |
 | `src/confetti.ts` | Confetti. |
 | `src/config.ts`, `src/presets/` | Event setup: prizes, prices, names. |
-| `src/strings.ts` | Every word shown on screen. |
+| `src/i18n/` | Every word shown on screen, one file per language. `src/strings.ts` picks the game's language. See [`docs/translations.md`](docs/translations.md). |
 | `public/local/` | Your own logo and sounds. Ignored by git. |
 | `e2e/` | Browser tests (Playwright). |
 | `scripts/` | Asset guard and release helpers. |
@@ -65,7 +65,7 @@ pnpm dev          # http://localhost:5173
    - Anything that moves respects **`prefers-reduced-motion`**. Test it (Chrome DevTools → Rendering → Emulate CSS media feature).
    - Use semantic HTML: real `<button>`s, headings, labels, `aria-live` for things the screen announces.
    - No new network requests at runtime. No analytics, no CDNs, no external fonts: it must work offline and collect nothing.
-3. **Text.** All on-screen text lives in `src/strings.ts`. Never hard-code Portuguese in `main.ts`.
+3. **Text.** All on-screen text lives in `src/i18n/`, in every language. Never hard-code words in `main.ts`; a new line goes into all four files.
 4. **Assets.** Every image, sound, font or 3D model you commit must be **yours or openly licensed**, and listed in [ASSETS.md](ASSETS.md) with its source and licence. CI fails otherwise.
    **Never commit** TV logos, show music, brand names, product photos or anything you found on the web. Those belong in `public/local/`, which git ignores.
 5. **Tests.** Game rules get unit tests next to the code (`*.test.ts`). A change to what happens on screen gets an end-to-end test in `e2e/` when it's practical.

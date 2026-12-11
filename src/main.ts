@@ -3,7 +3,7 @@ import '@fontsource/archivo/800.css';
 import '@fontsource/bungee/400.css';
 import './style.css';
 import { Confetti } from './confetti';
-import { bidWinner, closestWinners, formatEuro, parseBid, rankWheel, wheelScore, wheelSeats, type WheelEntry } from './game';
+import { bidWinner, closestWinners, parseBid, rankWheel, wheelScore, wheelSeats, type WheelEntry } from './game';
 import { RULES, SETTINGS } from './settings';
 import { Sfx } from './sfx';
 import { Stage } from './stage';
@@ -193,12 +193,12 @@ async function reveal(): Promise<void> {
   const el = document.getElementById('price-value')!;
   const started = performance.now();
   while (performance.now() - started < 3200) {
-    el.textContent = formatEuro(Math.round(price * (0.3 + Math.random() * 2.2)));
+    el.textContent = T.money(Math.round(price * (0.3 + Math.random() * 2.2)));
     await wait(70);
   }
   sfx.stop('suspense');
   sfx.play('preco');
-  el.textContent = formatEuro(price);
+  el.textContent = T.money(price);
   el.classList.add('landed');
   await wait(1100);
   const isFinal = state.roundIdx === FINAL;
@@ -500,7 +500,7 @@ function roundView(): string {
   } else if (r.step === 'reveal') {
     side = `<div class="board"><small>${T.priceIs}</small><div class="price" id="price-value">?</div></div>`;
   } else if (won) {
-    side = `<div class="board win"><small>${T.price}</small><div class="price landed">${formatEuro(price)}</div>
+    side = `<div class="board win"><small>${T.price}</small><div class="price landed">${T.money(price)}</div>
       <small>${T.won}</small><b>${name(r.winnerId!)}</b></div>`;
   } else if (done) {
     side = `<div class="board bad"><b>${T.allOver}</b><small>${T.allOverNote}</small></div>`;
@@ -523,7 +523,7 @@ function roundView(): string {
     }
     return `<div class="pod ${cls}" style="--i:${i}">
       <div class="pod-name">${id === undefined ? '?' : name(id)}</div>
-      <div class="pod-bid" data-key="bid-${bid ?? 'none'}">${bid === undefined ? '—' : formatEuro(bid)}</div>
+      <div class="pod-bid" data-key="bid-${bid ?? 'none'}">${bid === undefined ? '—' : T.money(bid)}</div>
       ${tag ? `<div class="pod-tag">${tag}</div>` : ''}
     </div>`;
   }).join('');
@@ -937,6 +937,8 @@ function meterLoop(): void {
 }
 
 async function boot(): Promise<void> {
+  // Screen readers and the browser's own tools read the page in the game's language.
+  document.documentElement.lang = SETTINGS.language;
   // The wheel and the bottle label draw text on canvases, so the font must be ready.
   await document.fonts.load('64px Bungee').catch(() => undefined);
   stage = new Stage(document.getElementById('stage') as HTMLCanvasElement);

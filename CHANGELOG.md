@@ -10,12 +10,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Ways to play**, with `preset` in `src/config.ts`: **Clássico** (the full show, as before), **Rápido** (no wheel: the two round winners who came closest to their price play the Montra Final) and **Miúdos** (the closest bid wins even if over, and every prize is a normal round). `bidRule`, `wheel` and `final` change one rule at a time.
 - **Prize photos**: `photo` on a prize shows a photo of the real thing in a gold frame on the pedestal. If it can't be loaded, the prize's model shows instead.
 - **Two new prize models** that suit most prizes: `'basket'`, a hamper full of good things, and `'envelope'`, a voucher envelope with a wax seal.
+- **Four languages**: Português (Portugal), English, Português (Brasil) and Español, the last two in beta. The game follows the browser's language, and `language` in `src/config.ts` fixes one. Prices are written the way each language writes them (`12,49 €`, `€12.49`).
 - A setup saved in the browser goes on top of `src/config.ts`, ready for the setup screen.
 
 ### Changed
 
 - A game saved under other rules, or with a different number of prizes, starts fresh instead of resuming.
 - With reduced motion, the prize appears without its pop and the turntable barely moves.
+- The event's words and the prizes in `src/config.ts` are optional: left out, an example shows in the game's language. Setups that set them keep them.
+- The on-screen text moved from `src/strings.ts` to `src/i18n/`, one file per language.
 
 ## [1.0.0] - 2026-12-10
 

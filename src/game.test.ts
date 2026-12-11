@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WHEEL_VALUES, bidWinner, closestWinners, formatEuro, parseBid, rankBids, rankWheel, runnerUp, wheelScore, wheelSeats } from './game';
+import { WHEEL_VALUES, bidWinner, closestWinners, parseBid, rankBids, rankWheel, runnerUp, wheelScore, wheelSeats } from './game';
 
 describe('parseBid', () => {
   it('accepts comma, dot and euro sign', () => {
@@ -13,13 +13,6 @@ describe('parseBid', () => {
     expect(parseBid('abc')).toBeNull();
     expect(parseBid('0')).toBeNull();
     expect(parseBid('1,234')).toBeNull();
-  });
-});
-
-describe('formatEuro', () => {
-  it('pads cents', () => {
-    expect(formatEuro(1205)).toBe('12,05 €');
-    expect(formatEuro(500)).toBe('5,00 €');
   });
 });
 

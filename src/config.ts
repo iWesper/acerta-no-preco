@@ -1,4 +1,5 @@
 import type { BidRule, WheelRule } from './game';
+import type { Language } from './i18n/languages';
 import type { Preset } from './rules';
 
 /**
@@ -23,12 +24,20 @@ export interface Prize {
 }
 
 export interface GameConfig {
-  /** First line under the title, e.g. the parish or group. Empty to hide it. */
-  edition: string;
-  /** Second line under the title, e.g. the event. Empty to hide it. */
-  occasion: string;
-  /** Big line on the end screen. Empty to hide it. */
-  farewell: string;
+  /**
+   * 'pt-PT', 'pt-BR', 'es' or 'en'. Leave it out to follow the browser's
+   * language (English for any language the game doesn't speak).
+   */
+  language?: Language;
+  /**
+   * First line under the title, e.g. the parish or group. Empty to hide it;
+   * left out, an example in the game's language.
+   */
+  edition?: string;
+  /** Second line under the title, e.g. the event. Empty to hide it; left out, an example. */
+  occasion?: string;
+  /** Big line on the end screen. Empty to hide it; left out, an example. */
+  farewell?: string;
   /**
    * Optional logo for the title screen: a file inside public/, e.g.
    * 'branding/logo.png'. A logo in public/local/ (see its README) wins over
@@ -64,28 +73,28 @@ export interface GameConfig {
   wheelEntrants: WheelRule;
   /**
    * One round per prize, in this order. With a final, the last one is the
-   * Montra Final, played by the two finalists.
+   * Montra Final, played by the two finalists. Left out, example prizes in the
+   * game's language.
    */
-  prizes: Prize[];
+  prizes?: Prize[];
 }
 
-// Edit this for your event. To replay the original RH+ Magusto, swap it for
-// the preset: `import { MAGUSTO_2026 } from './presets/magusto-2026'` and
-// `export const CONFIG = MAGUSTO_2026;`.
+// Edit this for your event. Anything left out (the event's words, the prizes)
+// shows an example in the game's language. To replay the original RH+ Magusto,
+// swap it for the preset: `import { MAGUSTO_2026 } from './presets/magusto-2026'`
+// and `export const CONFIG = MAGUSTO_2026;`.
 export const CONFIG: GameConfig = {
-  edition: 'Edição Especial',
-  occasion: 'Festa da Comunidade',
-  farewell: 'Obrigado e boa festa!',
   logoImage: '',
   logoCutout: true,
   showCredit: true,
   preset: 'classico',
   contestantsPerRound: 3,
   wheelEntrants: 'runnerUp',
-  prizes: [
-    { name: 'Balão de Natal', price: 12.49, model: 'balloon' },
-    { name: 'Suporte para Jogos', price: 24.9, model: 'stand' },
-    { name: 'Travessa de Porcelana', price: 8.75, model: 'platter' },
-    { name: 'Vinho Tinto Reserva', price: 15.99, model: 'wine' },
-  ],
+  // edition: 'Paróquia de São José',
+  // occasion: 'Festa de Natal',
+  // farewell: 'Obrigado e boa festa!',
+  // prizes: [
+  //   { name: 'Cabaz de Natal', price: 35, model: 'basket' },
+  //   { name: 'Bicicleta', price: 120, model: 'gift', photo: 'local/prizes/bicicleta.jpg' },
+  // ],
 };
