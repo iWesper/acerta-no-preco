@@ -5,6 +5,10 @@ export interface Model {
   object: THREE.Object3D;
   /** Hangs in the air above the pedestal instead of sitting on it. */
   floats?: boolean;
+  /** Flat, with a front: sways to face the audience instead of turning all the way round. */
+  facesFront?: boolean;
+  /** Already built at its size on the pedestal: not measured and scaled to fit. */
+  fixedSize?: boolean;
   /** Shown smaller than the standard fit (a solid box fills more of the frame). */
   scale?: number;
   update?(time: number): void;
@@ -25,7 +29,7 @@ export function canvasTexture(
   return t;
 }
 
-function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+function mesh(geo: THREE.BufferGeometry, mat: THREE.Material | THREE.Material[], x = 0, y = 0, z = 0): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z);
   return m;
@@ -556,8 +560,264 @@ function buildGift(): Model {
   return { object: g, scale: 0.72 };
 }
 
+// ----------------------------------------------------------------- basket
+
+/** Woven wicker: rows of overlapping strands in two shades of willow. */
+function wickerTexture(): THREE.CanvasTexture {
+  const t = canvasTexture(256, 256, (ctx) => {
+    ctx.fillStyle = '#7a4a1c';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let row = 0; row < 8; row++) {
+      for (let col = 0; col < 8; col++) {
+        const x = col * 32 + (row % 2) * 16;
+        const y = row * 32 + 16;
+        const g = ctx.createLinearGradient(0, y - 12, 0, y + 12);
+        g.addColorStop(0, '#e2b06a');
+        g.addColorStop(0.5, '#c48a43');
+        g.addColorStop(1, '#8a5a26');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 17, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // The upright stakes the strands are woven around.
+    ctx.fillStyle = 'rgba(70, 40, 12, 0.55)';
+    for (let col = 0; col < 16; col++) ctx.fillRect(col * 16 + 7, 0, 2, 256);
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** Red and white gingham, for the cloth that lines the hamper. */
+function ginghamTexture(): THREE.CanvasTexture {
+  const t = canvasTexture(128, 128, (ctx) => {
+    ctx.fillStyle = '#fbf6ee';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = 'rgba(196, 24, 40, 0.55)';
+    for (let i = 0; i < 4; i++) {
+      ctx.fillRect(i * 32, 0, 16, 128);
+      ctx.fillRect(0, i * 32, 128, 16);
+    }
+  });
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(3, 3);
+  return t;
+}
+
+/** A gift hamper: a wicker basket with a handle, lined with gingham, full of good things. */
+function buildBasket(): Model {
+  const g = new THREE.Group();
+  const weave = wickerTexture();
+  weave.repeat.set(4, 2);
+  const wicker = new THREE.MeshStandardMaterial({ map: weave, roughness: 0.85 });
+  const rimMat = std(0x8a5a26, 0.7);
+  const [w, h, d] = [2.4, 1.15, 1.6];
+  // Open box: four walls and a floor, so the contents sit inside it.
+  const walls: [number, number, number, number, number, number][] = [
+    [w, h, 0.08, 0, h / 2, d / 2],
+    [w, h, 0.08, 0, h / 2, -d / 2],
+    [0.08, h, d, w / 2, h / 2, 0],
+    [0.08, h, d, -w / 2, h / 2, 0],
+    [w, 0.08, d, 0, 0.04, 0],
+  ];
+  for (const [x, y, z, px, py, pz] of walls) g.add(mesh(new THREE.BoxGeometry(x, y, z), wicker, px, py, pz));
+  // A braided rim round the top.
+  for (const [x, z, len, rot] of [[0, d / 2, w, 0], [0, -d / 2, w, 0], [w / 2, 0, d, 1], [-w / 2, 0, d, 1]] as const) {
+    const rim = mesh(new THREE.CylinderGeometry(0.07, 0.07, len + 0.14, 10), rimMat, x, h, z);
+    rim.rotation.set(rot ? Math.PI / 2 : 0, 0, rot ? 0 : Math.PI / 2);
+    g.add(rim);
+  }
+  // Handle arching over the long side.
+  const handle = mesh(new THREE.TorusGeometry(w / 2 - 0.05, 0.07, 10, 48, Math.PI), rimMat, 0, h, 0);
+  handle.scale.y = 1.05;
+  g.add(handle);
+
+  // The cloth spills over the rim at the front corners.
+  const cloth = new THREE.MeshStandardMaterial({ map: ginghamTexture(), roughness: 0.9, side: THREE.DoubleSide });
+  const lining = mesh(new THREE.BoxGeometry(w - 0.1, 0.06, d - 0.1), cloth, 0, h - 0.18, 0);
+  g.add(lining);
+  for (const side of [-1, 1]) {
+    const flap = mesh(new THREE.PlaneGeometry(0.7, 0.55), cloth, side * (w / 2 - 0.45), h - 0.1, d / 2 + 0.06);
+    flap.rotation.set(-0.25, 0, side * 0.12);
+    g.add(flap);
+  }
+
+  // What's inside: a bottle, a jar, a loaf and a few apples.
+  const glass = new THREE.MeshPhysicalMaterial({ color: 0x0f3d22, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05 });
+  g.add(mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.9, 24), glass, -0.65, h + 0.2, -0.2));
+  g.add(mesh(new THREE.CylinderGeometry(0.06, 0.15, 0.32, 20), glass, -0.65, h + 0.81, -0.2));
+  g.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.2, 20), std(0xb8902a, 0.4, 0.6), -0.65, h + 1.05, -0.2));
+  const honey = new THREE.MeshPhysicalMaterial({ color: 0xe39a1c, roughness: 0.2, transmission: 0.2, clearcoat: 1 });
+  g.add(mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.42, 28), honey, 0.05, h + 0.02, -0.3));
+  g.add(mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.1, 28), std(0xc4182a, 0.5), 0.05, h + 0.28, -0.3));
+  const loaf = mesh(new THREE.CapsuleGeometry(0.24, 0.55, 8, 16), std(0xc98b45, 0.8), 0.6, h - 0.02, -0.15);
+  loaf.rotation.set(0, 0.5, Math.PI / 2);
+  loaf.scale.set(1, 1, 0.8);
+  g.add(loaf);
+  const apple = std(0xc8201e, 0.35);
+  for (const [x, z] of [[-0.15, 0.35], [0.2, 0.42], [0.5, 0.3]]) {
+    g.add(mesh(new THREE.SphereGeometry(0.2, 20, 16), apple, x, h - 0.02, z));
+    g.add(mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.1, 6), std(0x4a2f12), x, h + 0.2, z));
+  }
+  return { object: g, scale: 0.92 };
+}
+
+// --------------------------------------------------------------- envelope
+
+/** A voucher envelope standing on a little gold easel, sealed with wax, a card peeking out. */
+function buildEnvelope(): Model {
+  const g = new THREE.Group();
+  const [w, h] = [2.6, 1.7];
+  const body = new THREE.Group();
+
+  // The front, drawn flat: cream paper, the flap folded down with its shadow, and the side folds.
+  const front = canvasTexture(1024, 670, (ctx) => {
+    const [W, H] = [1024, 670];
+    ctx.fillStyle = '#f3e6c8';
+    ctx.fillRect(0, 0, W, H);
+    // Side and bottom folds meeting under the flap.
+    ctx.strokeStyle = 'rgba(120, 84, 30, 0.35)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    ctx.lineTo(W / 2, H * 0.42);
+    ctx.lineTo(W, H);
+    ctx.stroke();
+    // The flap, slightly darker, with a soft shadow along its edges.
+    ctx.save();
+    ctx.shadowColor = 'rgba(80, 50, 10, 0.45)';
+    ctx.shadowBlur = 24;
+    ctx.shadowOffsetY = 10;
+    ctx.fillStyle = '#ead7ae';
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(W, 0);
+    ctx.lineTo(W / 2, H * 0.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    // A thin gold edge all round.
+    ctx.strokeStyle = '#c99a2e';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, W - 10, H - 10);
+  });
+  const paper = std(0xe9d8b4, 0.85);
+  const faces = [paper, paper, paper, paper, new THREE.MeshStandardMaterial({ map: front, roughness: 0.85 }), paper];
+  body.add(mesh(new THREE.BoxGeometry(w, h, 0.05), faces, 0, h / 2, 0));
+
+  // The card inside, sliding out of the top with a big €.
+  const card = canvasTexture(512, 256, (ctx) => {
+    ctx.fillStyle = '#0a1f78';
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = '#f2c200';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(14, 14, 484, 228);
+    ctx.fillStyle = '#f2c200';
+    ctx.font = 'bold 120px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('€', 256, 84);
+  });
+  const cardMat = new THREE.MeshStandardMaterial({ map: card, roughness: 0.5 });
+  body.add(mesh(new THREE.BoxGeometry(w - 0.4, (w - 0.4) / 2, 0.02), cardMat, 0, h + 0.05, -0.01));
+
+  // Red wax seal where the flap's tip lands.
+  const tipY = h - h * 0.6;
+  const seal = mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.07, 32), std(0xa3121f, 0.35, 0.1), 0, tipY, 0.06);
+  seal.rotation.x = Math.PI / 2;
+  body.add(seal);
+  const star = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 0.06 : 0.14;
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 2;
+    if (i === 0) star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else star.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  body.add(mesh(new THREE.ShapeGeometry(star), std(0xd02a35, 0.3, 0.2), 0, tipY, 0.1));
+
+  // Lean it back a little on a gold easel: a ledge in front and a leg behind.
+  body.rotation.x = -0.18;
+  body.position.set(0, 0.1, 0.15);
+  g.add(body);
+  const gold = std(0xf2c200, 0.3, 0.85);
+  g.add(mesh(new THREE.BoxGeometry(w * 0.8, 0.1, 0.5), gold, 0, 0.05, 0.15));
+  const leg = mesh(new THREE.BoxGeometry(0.1, h * 0.9, 0.08), gold, 0, h * 0.42, -0.4);
+  leg.rotation.x = -0.35;
+  g.add(leg);
+  return { object: g, facesFront: true };
+}
+
+// ------------------------------------------------------------------ photo
+
+/**
+ * A photo of the real prize in a gold frame on an easel. The picture loads in
+ * the background; `onError` is called if it can't be read.
+ */
+export function buildPhoto(src: string, onError: () => void): Model {
+  const g = new THREE.Group();
+  const gold = std(0xf2c200, 0.3, 0.85);
+  const frame = new THREE.Group();
+  const picture = new THREE.MeshBasicMaterial({ color: 0x1b2a6b });
+  const photo = mesh(new THREE.PlaneGeometry(1, 1), picture, 0, 0, 0.051);
+  const mat = mesh(new THREE.BoxGeometry(1, 1, 0.1), std(0xfbf6ee, 0.9));
+  const back = mesh(new THREE.PlaneGeometry(1, 1), std(0x0a1f78, 0.6), 0, 0, -0.052);
+  back.rotation.y = Math.PI;
+  frame.add(mat, photo, back);
+  const bars = [0, 1, 2, 3].map(() => mesh(new THREE.BoxGeometry(1, 1, 0.2), gold));
+  frame.add(...bars);
+
+  /** Sizes the picture to its own shape, within a 2.6 × 2.4 area, and builds the frame round it. */
+  const fit = (aspect: number) => {
+    const [pw, ph] = aspect >= 2.6 / 2.4 ? [2.6, 2.6 / aspect] : [2.4 * aspect, 2.4];
+    const [border, bar] = [0.14, 0.16];
+    photo.scale.set(pw, ph, 1);
+    const [mw, mh] = [pw + border * 2, ph + border * 2];
+    mat.scale.set(mw, mh, 1);
+    back.scale.set(mw, mh, 1);
+    const [ow, oh] = [mw + bar * 2, mh + bar * 2];
+    const place = (b: THREE.Mesh, sx: number, sy: number, x: number, y: number) => {
+      b.scale.set(sx, sy, 1);
+      b.position.set(x, y, 0);
+    };
+    place(bars[0], ow, bar, 0, (oh - bar) / 2);
+    place(bars[1], ow, bar, 0, -(oh - bar) / 2);
+    place(bars[2], bar, mh, (ow - bar) / 2, 0);
+    place(bars[3], bar, mh, -(ow - bar) / 2, 0);
+    frame.position.set(0, oh / 2 + 0.12, 0.1);
+  };
+  fit(4 / 3);
+  frame.rotation.x = -0.1;
+  g.add(frame);
+
+  // The easel: a gold ledge in front, and a leg behind.
+  g.add(mesh(new THREE.BoxGeometry(2.2, 0.12, 0.45), gold, 0, 0.06, 0.2));
+  const leg = mesh(new THREE.BoxGeometry(0.12, 2.3, 0.1), gold, 0, 1.05, -0.45);
+  leg.rotation.x = 0.35;
+  g.add(leg);
+
+  new THREE.TextureLoader().load(
+    src,
+    (texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      picture.map = texture;
+      picture.color.set(0xffffff);
+      picture.needsUpdate = true;
+      const img = texture.image as { width: number; height: number };
+      fit(img.width / img.height || 4 / 3);
+    },
+    undefined,
+    onError,
+  );
+  // Always the same size on the pedestal, whatever the photo's shape.
+  return { object: g, facesFront: true, fixedSize: true };
+}
+
 export function buildPrize(kind: PrizeModel): Model {
   if (kind === 'gift') return buildGift();
+  if (kind === 'basket') return buildBasket();
+  if (kind === 'envelope') return buildEnvelope();
   if (kind === 'balloon') return buildBalloon();
   if (kind === 'stand') return buildStand();
   if (kind === 'platter') return buildPlatter();

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { SETTINGS } from './settings';
-import { buildPrize, type Model } from './models';
+import { buildPhoto, buildPrize, type Model } from './models';
 import { Wheel } from './wheel';
 
 type Mode = 'none' | 'prize' | 'wheel';
@@ -10,6 +10,9 @@ type Mode = 'none' | 'prize' | 'wheel';
 const backOut = (x: number): number => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 
 const PEDESTAL_TOP = 0.35;
+
+/** With reduced motion the prize appears without the pop and the turntable barely moves. */
+const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 /** The 3D set: a turntable that presents the prizes, and the big wheel. */
 export class Stage {
@@ -21,6 +24,8 @@ export class Stage {
   private turntable = new THREE.Group();
   private holder = new THREE.Group();
   private prizes = new Map<number, Model>();
+  /** Prizes whose photo could not be loaded; they fall back to their model. */
+  private brokenPhotos = new Set<number>();
   private mode: Mode = 'none';
   private prizeIdx = -1;
   private entered = 0;
@@ -110,7 +115,10 @@ export class Stage {
   private prize(idx: number): Model {
     let model = this.prizes.get(idx);
     if (!model) {
-      model = buildPrize(SETTINGS.prizes[idx].model);
+      const { model: kind, photo } = SETTINGS.prizes[idx];
+      model = photo && !this.brokenPhotos.has(idx) ? buildPhoto(photo, () => this.photoFailed(idx)) : buildPrize(kind);
+      this.prizes.set(idx, model);
+      if (model.fixedSize) return model;
       // Normalise every prize to the same footprint on the turntable.
       const obj = model.object;
       const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
@@ -118,9 +126,18 @@ export class Stage {
       const box = new THREE.Box3().setFromObject(obj);
       const centre = box.getCenter(new THREE.Vector3());
       obj.position.set(-centre.x, -box.min.y, -centre.z);
-      this.prizes.set(idx, model);
     }
     return model;
+  }
+
+  /** A photo that can't be read: show the prize's model instead, straight away if it's on stage. */
+  private photoFailed(idx: number): void {
+    this.brokenPhotos.add(idx);
+    this.prizes.delete(idx);
+    if (this.mode === 'prize' && this.prizeIdx === idx) {
+      this.holder.clear();
+      this.holder.add(this.prize(idx).object);
+    }
   }
 
   private resize(): void {
@@ -146,11 +163,17 @@ export class Stage {
       const model = this.prize(this.prizeIdx);
       // Entrance: grows past full size and settles, stretching tall on the way
       // up and squashing wide as it lands, while the turntable spins down.
-      const t = Math.min(1, (now - this.entered) / 1.5);
+      const t = calm.matches ? 1 : Math.min(1, (now - this.entered) / 1.5);
       const grow = Math.max(0.001, backOut(Math.min(1, t / 0.55)));
       const wobble = Math.sin(t * Math.PI * 3) * Math.pow(1 - t, 2) * 0.16;
       this.holder.scale.set(grow * (1 - wobble / 2), grow * (1 + wobble), grow * (1 - wobble / 2));
-      this.turntable.rotation.y += dt * (0.55 + Math.pow(1 - t, 3) * 10);
+      if (model.facesFront) {
+        // A flat prize spins in, then sways gently so its front stays to the audience.
+        const spinIn = Math.pow(1 - t, 3) * Math.PI * 4;
+        this.turntable.rotation.y = spinIn + Math.sin(now * 0.6) * (calm.matches ? 0.08 : 0.32);
+      } else {
+        this.turntable.rotation.y += dt * (calm.matches ? 0.15 : 0.55 + Math.pow(1 - t, 3) * 10);
+      }
       this.holder.position.y = PEDESTAL_TOP + (model.floats ? 0.25 + Math.sin(now * 1.4) * 0.07 : 0);
       model.update?.(now);
       this.camera.fov = fov(30, 2.3, 11.5);

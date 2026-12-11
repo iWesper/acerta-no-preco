@@ -182,7 +182,7 @@ Open the address it prints. `pnpm dev` is the same with live reload, for while y
 | Your logo and sounds, kept out of git | [`public/local/`](public/local/README.md) |
 | Every word on screen (to reword or translate) | [`src/strings.ts`](src/strings.ts) |
 | Sound cues and their file names | [`public/sfx/README.md`](public/sfx/README.md) |
-| 3D prize models | [`src/models.ts`](src/models.ts). Prizes without a model get `model: 'gift'`, a wrapped box. |
+| What stands on the pedestal | `model` on each prize in [`src/config.ts`](src/config.ts): `'gift'` (a wrapped box), `'basket'` (a hamper), `'envelope'` (a voucher or money) or `'wine'` (a bottle) suit most prizes. Or add `photo: 'local/prizes/bike.jpg'` to show a photo of the real prize in a frame. |
 | The credit line at the foot of the screen | `showCredit` in [`src/config.ts`](src/config.ts). It'd be lovely if you kept it, but it's your stage. |
 
 [`src/presets/magusto-2026.ts`](src/presets/magusto-2026.ts) is the setup from the game's first night, as a real-world example.
@@ -283,6 +283,7 @@ Released under the [MIT License](LICENSE).
 
 - **Prémios, preços e nome da festa:** em [`src/config.ts`](src/config.ts). Com Montra Final, o último prémio da lista é o dela.
 - **Forma de jogar:** `preset` em [`src/config.ts`](src/config.ts). **Clássico** é o espetáculo completo, com a roda e a Montra Final. **Rápido** salta a roda: vão à final os dois vencedores que ficaram mais perto do preço. **Miúdos** dá o prémio a quem ficar mais perto, mesmo que passe, e não tem roda nem final.
+- **O que aparece no pedestal:** `model` em cada prémio (`'gift'` caixa, `'basket'` cabaz, `'envelope'` vale, `'wine'` garrafa), ou `photo` com uma fotografia do prémio verdadeiro em `public/local/prizes/`.
 - **Logótipo e sons próprios:** na pasta [`public/local/`](public/local/README.md). Ficam só no teu computador. Usa apenas ficheiros que tenhas direito a usar.
 - **Textos do ecrã:** todos em [`src/strings.ts`](src/strings.ts).
 

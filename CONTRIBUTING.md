@@ -46,7 +46,7 @@ pnpm dev          # http://localhost:5173
 | `src/rules.ts` | The ways to play (Clássico, Rápido, Miúdos) and how a preset and single rules combine. Unit-tested in `rules.test.ts`. |
 | `src/settings.ts` | The settings a game uses: `src/config.ts`, with a setup saved in the browser on top. Everything read from storage is checked field by field. |
 | `src/main.ts` | Rendering, input and the flow between screens. |
-| `src/stage.ts`, `src/models.ts` | The three.js stage and the procedural 3D prizes. |
+| `src/stage.ts`, `src/models.ts` | The three.js stage, the procedural 3D prizes and the framed prize photo. |
 | `src/wheel.ts` | The wheel. |
 | `src/sfx.ts` | Sound cues: your own files if present, otherwise synthesised. |
 | `src/confetti.ts` | Confetti. |

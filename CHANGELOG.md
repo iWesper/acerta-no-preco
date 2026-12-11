@@ -8,11 +8,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - **Ways to play**, with `preset` in `src/config.ts`: **Clássico** (the full show, as before), **Rápido** (no wheel: the two round winners who came closest to their price play the Montra Final) and **Miúdos** (the closest bid wins even if over, and every prize is a normal round). `bidRule`, `wheel` and `final` change one rule at a time.
+- **Prize photos**: `photo` on a prize shows a photo of the real thing in a gold frame on the pedestal. If it can't be loaded, the prize's model shows instead.
+- **Two new prize models** that suit most prizes: `'basket'`, a hamper full of good things, and `'envelope'`, a voucher envelope with a wax seal.
 - A setup saved in the browser goes on top of `src/config.ts`, ready for the setup screen.
 
 ### Changed
 
 - A game saved under other rules, or with a different number of prizes, starts fresh instead of resuming.
+- With reduced motion, the prize appears without its pop and the turntable barely moves.
 
 ## [1.0.0] - 2026-12-10
 

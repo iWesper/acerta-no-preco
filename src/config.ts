@@ -1,14 +1,25 @@
 import type { BidRule, WheelRule } from './game';
 import type { Preset } from './rules';
 
-export type PrizeModel = 'balloon' | 'stand' | 'platter' | 'wine' | 'gift';
+/**
+ * The 3D models a prize can stand on the pedestal as. The first four suit
+ * most prizes: 'gift' (a wrapped box), 'basket' (a hamper), 'envelope' (a
+ * voucher or money) and 'wine' (a bottle). The rest are from the first event.
+ */
+export type PrizeModel = 'gift' | 'basket' | 'envelope' | 'wine' | 'balloon' | 'stand' | 'platter';
 
 export interface Prize {
   name: string;
   /** Real price in euros. Never shown on screen until the reveal. */
   price: number;
-  /** The 3D model on the pedestal. Use 'gift' (a wrapped box) for anything else. */
+  /** The 3D model on the pedestal, when there is no photo. */
   model: PrizeModel;
+  /**
+   * Optional photo of the real prize, shown in a frame on the pedestal instead
+   * of the model: a file inside public/, e.g. 'local/prizes/bike.jpg'. Keep
+   * your own photos in public/local/, which git ignores.
+   */
+  photo?: string;
 }
 
 export interface GameConfig {
