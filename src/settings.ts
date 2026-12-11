@@ -13,7 +13,10 @@ export const SETUP_KEY = 'acerta-no-preco:setup';
 export const SETUP_APP = 'acerta-no-preco';
 export const SETUP_VERSION = 1;
 
-const MODELS: PrizeModel[] = ['balloon', 'stand', 'platter', 'wine', 'gift'];
+const MODELS: PrizeModel[] = ['gift', 'basket', 'envelope', 'wine', 'balloon', 'stand', 'platter'];
+/** A photo kept in the browser: a reduced image, never anything from the web. */
+const PHOTO_DATA = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/;
+const MAX_PHOTO = 1_500_000;
 const BID_RULES: BidRule[] = ['under', 'closest'];
 const WHEEL_RULES: WheelRule[] = ['runnerUp', 'losers', 'everyone'];
 export const CONTESTANTS = { min: 2, max: 5 };
@@ -36,7 +39,17 @@ function prize(v: unknown): Prize | null {
   const name = text(v.name, 60);
   const price = typeof v.price === 'number' && Number.isFinite(v.price) ? Math.round(v.price * 100) / 100 : NaN;
   if (!name || !(price > 0 && price < 100_000)) return null;
-  return { name, price, model: oneOf(v.model, MODELS) ?? 'gift' };
+  const out: Prize = { name, price, model: oneOf(v.model, MODELS) ?? 'gift' };
+  const photo = photoSource(v.photo);
+  if (photo) out.photo = photo;
+  return out;
+}
+
+/** A photo is a file that ships with the game, or an image stored in the browser. */
+function photoSource(v: unknown): string | undefined {
+  if (typeof v !== 'string' || !v) return undefined;
+  if (v.startsWith('data:')) return v.length <= MAX_PHOTO && PHOTO_DATA.test(v) ? v : undefined;
+  return localPath(v) || undefined;
 }
 
 /** The valid fields of a stored setup; anything else is left out. */

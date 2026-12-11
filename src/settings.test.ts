@@ -33,3 +33,16 @@ describe('settings', () => {
     expect(parseSettings({ logoImage: '../secret.png' }).logoImage).toBeUndefined();
   });
 });
+
+describe('prize photos', () => {
+  const withPhoto = (photo: unknown) => parseSettings({ prizes: [{ name: 'Bola', price: 5, model: 'basket', photo }] }).prizes?.[0];
+  it('keeps a photo that ships with the game, or an image stored in the browser', () => {
+    expect(withPhoto('local/prizes/bola.jpg')?.photo).toBe('local/prizes/bola.jpg');
+    expect(withPhoto('data:image/jpeg;base64,/9j/4AAQ')?.photo).toBe('data:image/jpeg;base64,/9j/4AAQ');
+  });
+  it('drops a photo from the web or of another type, and keeps the prize', () => {
+    expect(withPhoto('https://example.com/bola.jpg')).toEqual({ name: 'Bola', price: 5, model: 'basket' });
+    expect(withPhoto('data:image/svg+xml;base64,PHN2Zz4=')?.photo).toBeUndefined();
+    expect(withPhoto('data:text/html;base64,PGI+')?.photo).toBeUndefined();
+  });
+});
