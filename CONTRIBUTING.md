@@ -51,6 +51,7 @@ pnpm dev          # http://localhost:5173
 | `src/sfx.ts` | Sound cues: your own files if present, otherwise synthesised. |
 | `src/confetti.ts` | Confetti. |
 | `src/config.ts`, `src/presets/` | Event setup: prizes, prices, names. |
+| `src/setup.ts` | The setup screen: the first-visit guide and the Preparar page, in a native `<dialog>`. It only stores settings and reloads; the game never changes while it is open. Tested in `e2e/setup.spec.ts`. |
 | `src/i18n/` | Every word shown on screen, one file per language. `src/strings.ts` picks the game's language. See [`docs/translations.md`](docs/translations.md). |
 | `public/local/` | Your own logo and sounds. Ignored by git. |
 | `e2e/` | Browser tests (Playwright). |

@@ -17,6 +17,8 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     // The game follows the browser's language; the tests are written against the Portuguese text.
     locale: 'pt-PT',
+    // A first visit opens the setup guide; the game tests start as a returning visitor.
+    storageState: { cookies: [], origins: [{ origin: `http://localhost:${PORT}`, localStorage: [{ name: 'acerta-no-preco:welcomed', value: '1' }] }] },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     // The prizes and the wheel are drawn with WebGL; headless Chromium needs its software renderer.

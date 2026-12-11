@@ -4,7 +4,8 @@ import '@fontsource/bungee/400.css';
 import './style.css';
 import { Confetti } from './confetti';
 import { bidWinner, closestWinners, parseBid, rankWheel, wheelScore, wheelSeats, type WheelEntry } from './game';
-import { RULES, SETTINGS } from './settings';
+import { hasStoredSetup, RULES, SETTINGS } from './settings';
+import { Setup, wasWelcomed } from './setup';
 import { Sfx } from './sfx';
 import { Stage } from './stage';
 import { STRINGS as T } from './strings';
@@ -92,6 +93,8 @@ function loadSave(): State | null {
 
 let state = freshState();
 let pendingSave = loadSave();
+/** The setup screen; created at boot, once the page is ready. */
+let setup: Setup | undefined;
 const history: string[] = [];
 
 const ui = document.getElementById('ui')!;
@@ -438,8 +441,8 @@ function titleView(): string {
       ${SETTINGS.occasion ? `<div class="occasion">${esc(SETTINGS.occasion)}</div>` : ''}
       ${
         pendingSave
-          ? actions(btn(T.resume, 'advance', 'Enter'), btn(newGameLabel(), 'newgame', 'N', 'ghost'))
-          : actions(btn(T.start, 'advance', 'Enter'))
+          ? actions(btn(T.resume, 'advance', 'Enter'), btn(newGameLabel(), 'newgame', 'N', 'ghost'), btn(T.setup.open, 'setup', 'P', 'ghost'))
+          : actions(btn(T.start, 'advance', 'Enter'), btn(T.setup.open, 'setup', 'P', 'ghost'))
       }
       ${credit()}
       <p class="version">v${__APP_VERSION__}</p>
@@ -883,6 +886,10 @@ function act(action: string): void {
     return;
   }
   if (busy()) return;
+  if (action === 'setup') {
+    if (state.phase === 'title') setup?.open('edit', Boolean(pendingSave));
+    return;
+  }
   if (action === 'undo') undo();
   else if (action === 'newgame') requestNewGame();
   else if (action === 'submit') submitEntry();
@@ -900,10 +907,13 @@ document.addEventListener('click', (e) => {
 document.addEventListener('pointerdown', () => sfx.unlock());
 // Buttons never take focus, so typing keeps going to the name/bid field.
 document.addEventListener('mousedown', (e) => {
-  if ((e.target as Element).closest('button')) e.preventDefault();
+  // The setup screen is an ordinary form: its buttons and fields keep normal focus.
+  if ((e.target as Element).closest('button') && !(e.target as Element).closest('dialog')) e.preventDefault();
 });
 
 window.addEventListener('keydown', (e) => {
+  // While the setup screen is open, keys belong to its form.
+  if (setup?.isOpen) return;
   sfx.unlock();
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();
@@ -927,6 +937,8 @@ window.addEventListener('keydown', (e) => {
     act(e.key === '1' ? 'order1' : 'order2');
   } else if (e.key.toLowerCase() === 'n' && state.phase === 'title' && pendingSave) {
     act('newgame');
+  } else if (e.key.toLowerCase() === 'p' && state.phase === 'title') {
+    act('setup');
   }
 });
 
@@ -951,6 +963,9 @@ async function boot(): Promise<void> {
   }
   render();
   meterLoop();
+  setup = new Setup(() => render());
+  // First visit: a short guide instead of the example show.
+  if (!pendingSave && !hasStoredSetup() && !wasWelcomed()) setup.open('guide');
   if (import.meta.env.DEV) Object.assign(window, { game: { stage, sfx, getState: () => state } });
 }
 

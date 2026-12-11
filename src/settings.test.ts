@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CONFIG } from './config';
-import { loadSettings, parseSettings, readSetup, SETUP_APP } from './settings';
+import { loadSettings, parseSettings, readSetup, readSetupFile, SETUP_APP, setupFile } from './settings';
 
 const file = (settings: unknown, version = 1, app = SETUP_APP) => JSON.stringify({ app, version, settings });
 
@@ -48,5 +48,17 @@ describe('prize photos', () => {
     expect(withPhoto('https://example.com/bola.jpg')).toEqual({ name: 'Bola', price: 5, model: 'basket' });
     expect(withPhoto('data:image/svg+xml;base64,PHN2Zz4=')?.photo).toBeUndefined();
     expect(withPhoto('data:text/html;base64,PGI+')?.photo).toBeUndefined();
+  });
+});
+
+describe('setup files', () => {
+  it('reads back what it writes', () => {
+    const read = readSetupFile(setupFile({ preset: 'rapido', occasion: 'Natal' }));
+    expect(read).toEqual({ settings: { preset: 'rapido', occasion: 'Natal' } });
+  });
+  it('says why a file cannot be used', () => {
+    expect(readSetupFile('not json')).toEqual({ error: 'notASetup' });
+    expect(readSetupFile(JSON.stringify({ app: 'bingo-da-comunidade', version: 1, settings: {} }))).toEqual({ error: 'notASetup' });
+    expect(readSetupFile(JSON.stringify({ app: SETUP_APP, version: 99, settings: {} }))).toEqual({ error: 'newer' });
   });
 });
