@@ -1,4 +1,5 @@
-import type { WheelRule } from './game';
+import type { BidRule, WheelRule } from './game';
+import type { Preset } from './rules';
 
 export type PrizeModel = 'balloon' | 'stand' | 'platter' | 'wine' | 'gift';
 
@@ -27,6 +28,20 @@ export interface GameConfig {
   logoCutout: boolean;
   /** Show the credit line ("Criado por Luís Costa · RH+ …") on the title and end screens. */
   showCredit: boolean;
+  /**
+   * The way to play:
+   *  - 'classico': closest without going over, the wheel, then the Montra Final
+   *  - 'rapido':   no wheel; the two round winners who came closest play the final
+   *  - 'miudos':   the closest bid wins even if over; no wheel, no final
+   * Leave it out for 'classico'.
+   */
+  preset?: Preset;
+  /** Change one rule of the preset: 'under' (closest without going over) or 'closest'. */
+  bidRule?: BidRule;
+  /** Change one rule of the preset: spin the wheel for the seats in the final. */
+  wheel?: boolean;
+  /** Change one rule of the preset: play the last prize as the Montra Final. */
+  final?: boolean;
   /** People called from the crowd for each prize before the final. */
   contestantsPerRound: number;
   /**
@@ -37,8 +52,8 @@ export interface GameConfig {
    */
   wheelEntrants: WheelRule;
   /**
-   * One round per prize, in this order. The last one is the Montra Final,
-   * played by the two best of the wheel.
+   * One round per prize, in this order. With a final, the last one is the
+   * Montra Final, played by the two finalists.
    */
   prizes: Prize[];
 }
@@ -53,6 +68,7 @@ export const CONFIG: GameConfig = {
   logoImage: '',
   logoCutout: true,
   showCredit: true,
+  preset: 'classico',
   contestantsPerRound: 3,
   wheelEntrants: 'runnerUp',
   prizes: [

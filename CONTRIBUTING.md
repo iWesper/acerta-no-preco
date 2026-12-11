@@ -43,6 +43,8 @@ pnpm dev          # http://localhost:5173
 | Path | What lives there |
 | --- | --- |
 | `src/game.ts` | The rules: rounds, bids, the wheel, the Montra Final. Pure functions, unit-tested in `game.test.ts`. |
+| `src/rules.ts` | The ways to play (Clássico, Rápido, Miúdos) and how a preset and single rules combine. Unit-tested in `rules.test.ts`. |
+| `src/settings.ts` | The settings a game uses: `src/config.ts`, with a setup saved in the browser on top. Everything read from storage is checked field by field. |
 | `src/main.ts` | Rendering, input and the flow between screens. |
 | `src/stage.ts`, `src/models.ts` | The three.js stage and the procedural 3D prizes. |
 | `src/wheel.ts` | The wheel. |
