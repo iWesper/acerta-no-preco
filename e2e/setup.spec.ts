@@ -148,7 +148,10 @@ test('Preparar changes the show, and Repor tudo brings the example back @core', 
 
   await page.keyboard.press('p');
   await page.getByRole('button', { name: 'Repor tudo' }).click();
-  await reloads(page, () => page.getByRole('button', { name: /Clica outra vez/ }).click());
+  // Armed for a few seconds, with the focus kept on it, so Enter confirms.
+  const confirm = page.getByRole('button', { name: /Clica outra vez/ });
+  await expect(confirm).toBeFocused();
+  await reloads(page, () => page.keyboard.press('Enter'));
   await expect(page.getByText('Festa da Comunidade')).toBeVisible();
 });
 

@@ -12,6 +12,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: CI,
   retries: CI ? 1 : 0,
+  // On CI the 3D stage is drawn in software. Two pages drawing at once left each one waiting
+  // up to 15 s for a frame, so tests failed on timing alone; one at a time is steadier.
+  workers: CI ? 1 : undefined,
   reporter: CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
