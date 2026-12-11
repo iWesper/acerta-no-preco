@@ -11,7 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Prize photos**: `photo` on a prize shows a photo of the real thing in a gold frame on the pedestal. If it can't be loaded, the prize's model shows instead.
 - **Two new prize models** that suit most prizes: `'basket'`, a hamper full of good things, and `'envelope'`, a voucher envelope with a wax seal.
 - **Four languages**: Português (Portugal), English, Português (Brasil) and Español, the last two in beta. The game follows the browser's language, and `language` in `src/config.ts` fixes one. Prices are written the way each language writes them (`12,49 €`, `€12.49`).
-- A setup saved in the browser goes on top of `src/config.ts`, ready for the setup screen.
+- **A setup screen.** The first visit opens a four-step guide: the event, the way to play, the prizes (name, real price, what stands on the pedestal, and a photo from the computer or phone), and a summary. **Jogar já** skips it and plays the example. **Preparar** on the title screen, or <kbd>P</kbd>, opens every option on one page, with **Repor tudo** to go back to the example.
+- **Setup files**: **Guardar num ficheiro** saves the whole setup, photos included, and **Abrir um ficheiro** opens it on another computer. Files from a newer version of the game say so instead of half-loading.
+- A setup saved in the browser goes on top of `src/config.ts`.
 
 ### Changed
 

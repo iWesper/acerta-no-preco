@@ -83,18 +83,50 @@ export function parseSettings(raw: unknown): Partial<GameConfig> {
   return out;
 }
 
+/** A setup file, or why it can't be used: not one of ours, or made by a newer version. */
+export function readSetupFile(raw: string): { settings: Partial<GameConfig> } | { error: 'notASetup' | 'newer' } {
+  let file: unknown;
+  try {
+    file = JSON.parse(raw);
+  } catch {
+    return { error: 'notASetup' };
+  }
+  if (!isRecord(file) || file.app !== SETUP_APP || typeof file.version !== 'number') return { error: 'notASetup' };
+  if (file.version > SETUP_VERSION) return { error: 'newer' };
+  return { settings: parseSettings(file.settings) };
+}
+
 /** The settings inside a stored setup, or null when it is missing or not ours. */
 export function readSetup(raw: string | null): Partial<GameConfig> | null {
   if (!raw) return null;
+  const read = readSetupFile(raw);
+  return 'settings' in read ? read.settings : null;
+}
+
+/** A setup as it is stored and as it is saved to a file. */
+export const setupFile = (settings: Partial<GameConfig>): string =>
+  JSON.stringify({ app: SETUP_APP, version: SETUP_VERSION, settings });
+
+/** Keeps a setup in this browser; false when there is no room for it (photos take the most). */
+export function storeSetup(settings: Partial<GameConfig>): boolean {
   try {
-    const file: unknown = JSON.parse(raw);
-    if (!isRecord(file) || file.app !== SETUP_APP || typeof file.version !== 'number') return null;
-    if (file.version > SETUP_VERSION) return null;
-    return parseSettings(file.settings);
+    localStorage.setItem(SETUP_KEY, setupFile(settings));
+    return true;
   } catch {
-    return null;
+    return false;
   }
 }
+
+/** Forgets the stored setup, back to config.ts. */
+export function clearSetup(): void {
+  try {
+    localStorage.removeItem(SETUP_KEY);
+  } catch {
+    // Nothing stored, or storage is off: the defaults apply either way.
+  }
+}
+
+export const hasStoredSetup = (): boolean => storedSetup() !== null;
 
 function storedSetup(): Partial<GameConfig> | null {
   try {

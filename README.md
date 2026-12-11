@@ -54,7 +54,7 @@ Every step has a gold button that says what happens next, and the keyboard does 
 <td width="33%" valign="top">
 
 ### 🎁 Your prizes, your night
-Prizes, prices and the event name live in one file. Bring your own logo and sounds without committing them.
+A short setup in the browser: your event, your way to play, your prizes with their real prices and photos. Save it to a file to take it to another laptop.
 
 </td>
 </tr>
@@ -125,6 +125,7 @@ A full show with the wheel takes a while. Pick a shorter one with `preset` in [`
 | <kbd>Space</kbd> | Spin the wheel. The strength is wherever the bar is when you press. |
 | <kbd>1</kbd> / <kbd>2</kbd> | Montra Final: bid first or second |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo the last step |
+| <kbd>P</kbd> | On the title screen: open the setup |
 
 **Undo**, **New game** (it asks for a second click) and **Full screen** sit in the bottom-left corner. Anything that moves respects reduced motion.
 
@@ -139,7 +140,9 @@ Pick whichever fits. None of them costs anything.
 
 Open **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)** on the laptop connected to the projector, press <kbd>F11</kbd> for full screen and press any key to wake the sound.
 
-It comes with demo prizes. Perfect for trying it out, or for a night where the prizes don't matter. For your own prizes, use B or C.
+The first time, a four-step setup asks for your event, the way to play and your prizes, with photos if you like. It stays in that browser, and **Preparar** on the title screen changes it any time. **Guardar num ficheiro** saves the whole setup, photos included, so the laptop on stage can open it. The prices are the secret of the show, so prepare them away from the projector.
+
+Need a permanent link with your prizes built in, your own logo, or no wifi at the hall? Use B or C.
 
 </details>
 
@@ -178,7 +181,7 @@ Open the address it prints. `pnpm dev` is the same with live reload, for while y
 
 | What | Where |
 | --- | --- |
-| Event name, prizes, prices, way to play, who spins the wheel | [`src/config.ts`](src/config.ts) |
+| Event name, prizes, prices, way to play, who spins the wheel | **Preparar** on the title screen, no code needed. For a copy that always starts with your show: [`src/config.ts`](src/config.ts) |
 | Your logo and sounds, kept out of git | [`public/local/`](public/local/README.md) |
 | The language, and every word on screen | `language` in [`src/config.ts`](src/config.ts); the words are in [`src/i18n/`](src/i18n/), one file per language |
 | Sound cues and their file names | [`public/sfx/README.md`](public/sfx/README.md) |
@@ -238,10 +241,9 @@ It's in the bottom-right corner of the title screen. [CHANGELOG.md](CHANGELOG.md
 
 - [x] **v1**: the full show, config file, own logo and sounds, saved games, phone layout
 - [ ] **1.1** ([milestone](https://github.com/iWesper/acerta-no-preco/milestone/1)): ways to play, prize photos, four languages, a setup screen, offline play
-- [ ] A setup screen in the browser, so prizes can be changed without touching code
 - [ ] A complete sound set synthesised in code, so it sounds like a show with no audio files at all
 
-Ideas are welcome in [issues](https://github.com/iWesper/acerta-no-preco/issues/new/choose).
+Ideas are welcome in [issues](https://github.com/iWesper/acerta-no-preco/issues/new/choose), or by email to [hello@luiscosta.dev](mailto:hello@luiscosta.dev).
 
 ## Contributing
 
@@ -274,13 +276,14 @@ Released under the [MIT License](LICENSE).
 
 ### Três formas de o usar
 
-1. **Jogar já:** abre **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)**, carrega em <kbd>F11</kbd> e numa tecla para ligar o som. Vem com prémios de exemplo.
+1. **Jogar já:** abre **[acerta-no-preco.vercel.app](https://acerta-no-preco.vercel.app/)**. Da primeira vez, quatro passos preparam a tua festa: o evento, a forma de jogar e os prémios, com fotos se quiseres. Depois carrega em <kbd>F11</kbd> e numa tecla para ligar o som.
 2. **A tua cópia online, sem instalar nada:** faz *Fork* deste repositório no GitHub, edita os prémios em [`src/config.ts`](src/config.ts) diretamente no site (o lápis ✏️) e importa o teu *fork* no [Vercel](https://vercel.com). Ficas com o teu próprio link, e cada alteração no GitHub atualiza o site.
 3. **No teu computador:** instala o [Node.js 22](https://nodejs.org) e o [pnpm](https://pnpm.io), e na pasta do projeto corre `pnpm install` e `pnpm build && pnpm preview`. É a opção para usar o teu logótipo e os teus sons, ou para um salão sem internet.
 
 ### Preparar a tua festa
 
-- **Prémios, preços e nome da festa:** em [`src/config.ts`](src/config.ts). Com Montra Final, o último prémio da lista é o dela.
+- **Sem mexer em código:** carrega em **Preparar** no ecrã inicial. Fica guardado neste browser, e **Guardar num ficheiro** leva tudo, fotos incluídas, para outro computador. Os preços são segredo: prepara longe do projetor.
+- **Prémios, preços e nome da festa, no código:** em [`src/config.ts`](src/config.ts), para uma cópia que já arranca com a tua festa. Com Montra Final, o último prémio da lista é o dela.
 - **Forma de jogar:** `preset` em [`src/config.ts`](src/config.ts). **Clássico** é o espetáculo completo, com a roda e a Montra Final. **Rápido** salta a roda: vão à final os dois vencedores que ficaram mais perto do preço. **Miúdos** dá o prémio a quem ficar mais perto, mesmo que passe, e não tem roda nem final.
 - **O que aparece no pedestal:** `model` em cada prémio (`'gift'` caixa, `'basket'` cabaz, `'envelope'` vale, `'wine'` garrafa), ou `photo` com uma fotografia do prémio verdadeiro em `public/local/prizes/`.
 - **Logótipo e sons próprios:** na pasta [`public/local/`](public/local/README.md). Ficam só no teu computador. Usa apenas ficheiros que tenhas direito a usar.
@@ -290,4 +293,4 @@ Released under the [MIT License](LICENSE).
 
 Há sempre um botão dourado com o passo seguinte. <kbd>Enter</kbd> faz o mesmo, <kbd>Espaço</kbd> roda a roda, <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz. Se a página recarregar, o jogo continua de onde estava. A versão aparece no canto do ecrã inicial.
 
-Dúvidas ou ideias? Abre um [*issue*](https://github.com/iWesper/acerta-no-preco/issues/new/choose): respondemos quando pudermos. Queres ajudar? Lê o [CONTRIBUTING.md](CONTRIBUTING.md#em-português).
+Dúvidas ou ideias? Abre um [*issue*](https://github.com/iWesper/acerta-no-preco/issues/new/choose) ou escreve para [hello@luiscosta.dev](mailto:hello@luiscosta.dev): respondemos quando pudermos. Queres ajudar? Lê o [CONTRIBUTING.md](CONTRIBUTING.md#em-português).
