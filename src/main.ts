@@ -2,9 +2,9 @@ import '@fontsource/archivo/600.css';
 import '@fontsource/archivo/800.css';
 import '@fontsource/bungee/400.css';
 import './style.css';
-import { CONFIG } from './config';
 import { Confetti } from './confetti';
-import { bidWinner, formatEuro, parseBid, rankWheel, wheelScore, wheelSeats, type WheelEntry } from './game';
+import { bidWinner, closestWinners, formatEuro, parseBid, rankWheel, wheelScore, wheelSeats, type WheelEntry } from './game';
+import { RULES, SETTINGS } from './settings';
 import { Sfx } from './sfx';
 import { Stage } from './stage';
 import { STRINGS as T } from './strings';
@@ -44,12 +44,19 @@ interface State {
   wheel: WheelState;
   /** Contestants who earned a seat at the wheel, in the order they earned it. */
   wheelIds: number[];
-  winners: { prizeIdx: number; playerId: number }[];
+  /** `bid` and `price` (cents) were added with the presets; older saves lack them. */
+  winners: { prizeIdx: number; playerId: number; bid?: number; price?: number }[];
+  /** The rules and sizes the game was started with; a save from other ones is not resumed. */
+  setup?: string;
 }
 
-const PER_ROUND = CONFIG.contestantsPerRound;
-const FINAL = CONFIG.prizes.length - 1;
-const PRICES = CONFIG.prizes.map((p) => Math.round(p.price * 100));
+const PER_ROUND = SETTINGS.contestantsPerRound;
+/** Prizes played as normal rounds; with a final, the last prize is kept for it. */
+const NORMAL = SETTINGS.prizes.length - (RULES.final ? 1 : 0);
+/** The Montra Final's round, or -1 when this game has none. */
+const FINAL = RULES.final ? SETTINGS.prizes.length - 1 : -1;
+const SETUP_SIGNATURE = JSON.stringify({ rules: RULES, prizes: SETTINGS.prizes.length, perRound: PER_ROUND });
+const PRICES = SETTINGS.prizes.map((p) => Math.round(p.price * 100));
 const SAVE_KEY = 'acerta-no-preco';
 
 const newRound = (playerIds: number[]): RoundState => ({ step: 'names', playerIds, bids: [], winnerId: null });
@@ -58,6 +65,7 @@ const newWheel = (order: number[]): WheelState => ({
 });
 const freshState = (): State => ({
   phase: 'title', players: [], roundIdx: 0, round: newRound([]), wheel: newWheel([]), wheelIds: [], winners: [],
+  setup: SETUP_SIGNATURE,
 });
 
 /** Steps that are mid-animation cannot be resumed; fall back to the step before. */
@@ -73,7 +81,10 @@ function loadSave(): State | null {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     const saved = raw ? (JSON.parse(raw) as State) : null;
-    return saved && saved.phase !== 'title' ? settle(saved) : null;
+    if (!saved || saved.phase === 'title') return null;
+    // A game started with other rules or another number of prizes cannot carry on.
+    if (saved.setup !== undefined && saved.setup !== SETUP_SIGNATURE) return null;
+    return settle(saved);
   } catch {
     return null;
   }
@@ -170,7 +181,7 @@ function submitEntry(): void {
 async function reveal(): Promise<void> {
   const r = state.round;
   const price = PRICES[state.roundIdx];
-  const winner = bidWinner(r.bids, price);
+  const winner = bidWinner(r.bids, price, RULES.bidRule);
   if (winner < 0) {
     // Everyone is over: the price stays secret and they bid again.
     mutate(() => (r.step = 'result'));
@@ -195,9 +206,9 @@ async function reveal(): Promise<void> {
     const round = state.round;
     round.step = 'result';
     round.winnerId = round.playerIds[winner];
-    state.winners.push({ prizeIdx: state.roundIdx, playerId: round.winnerId });
-    if (!isFinal) {
-      const seats = wheelSeats(round.bids, price, CONFIG.wheelEntrants);
+    state.winners.push({ prizeIdx: state.roundIdx, playerId: round.winnerId, bid: round.bids[winner], price });
+    if (!isFinal && RULES.wheel) {
+      const seats = wheelSeats(round.bids, price, SETTINGS.wheelEntrants, RULES.bidRule);
       state.wheelIds.push(...seats.map((i) => round.playerIds[i]));
     }
   }, false);
@@ -326,21 +337,27 @@ function advance(): void {
         r.step = 'bids';
       });
     } else if (r.step === 'result') {
+      const last = isFinal || (!RULES.final && state.roundIdx === NORMAL - 1);
+      const toFinal = !isFinal && RULES.final && state.roundIdx === NORMAL - 1;
       mutate(() => {
-        if (isFinal) {
+        if (last) {
           state.phase = 'end';
-        } else if (state.roundIdx === FINAL - 1) {
+        } else if (toFinal && RULES.wheel) {
           state.phase = 'wheel';
           state.wheel = newWheel([...state.wheelIds]);
+        } else if (toFinal) {
+          state.roundIdx = FINAL;
+          state.round = newRound(closestFinalists());
         } else {
           state.roundIdx++;
           state.round = newRound([]);
         }
       });
-      if (isFinal) {
+      if (last) {
         sfx.play('vitoria');
         confetti.burst(400);
       }
+      if (toFinal && !RULES.wheel) sfx.play('chamada');
     }
     return;
   }
@@ -358,6 +375,14 @@ function advance(): void {
       sfx.play('chamada');
     }
   }
+}
+
+/** Without the wheel: the two round winners who came closest to their price, best first. */
+function closestFinalists(): number[] {
+  const wins = state.winners
+    .filter((w) => w.prizeIdx < NORMAL)
+    .map((w) => ({ playerId: w.playerId, bid: w.bid ?? 0, price: w.price ?? 1 }));
+  return closestWinners(wins, 2);
 }
 
 function onSpace(): void {
@@ -387,9 +412,16 @@ const actions = (...buttons: string[]): string => `<div class="actions">${button
 
 const newGameLabel = (): string => (armedNew ? T.newGameConfirm : T.newGame);
 
+/** The steps of the show, as the trail at the top shows them. */
+const STEPS = [
+  ...SETTINGS.prizes.slice(0, NORMAL).map((_, i) => T.prizeNumber(i + 1)),
+  ...(RULES.wheel ? [T.wheel] : []),
+  ...(RULES.final ? [T.final] : []),
+];
+
 /** Where we are in the show. */
 function trail(current: number): string {
-  const labels = [...CONFIG.prizes.slice(0, FINAL).map((_, i) => T.prizeNumber(i + 1)), T.wheel, T.final];
+  const labels = STEPS;
   return `<ol class="trail">${labels
     .map((label, i) => `<li class="${i < current ? 'done' : i === current ? 'now' : ''}">${label}</li>`)
     .join('')}</ol>`;
@@ -402,8 +434,8 @@ function titleView(): string {
   return `
     <div class="title-screen">
       ${logo}
-      ${CONFIG.edition ? `<div class="edition">${esc(CONFIG.edition)}</div>` : ''}
-      ${CONFIG.occasion ? `<div class="occasion">${esc(CONFIG.occasion)}</div>` : ''}
+      ${SETTINGS.edition ? `<div class="edition">${esc(SETTINGS.edition)}</div>` : ''}
+      ${SETTINGS.occasion ? `<div class="occasion">${esc(SETTINGS.occasion)}</div>` : ''}
       ${
         pendingSave
           ? actions(btn(T.resume, 'advance', 'Enter'), btn(newGameLabel(), 'newgame', 'N', 'ghost'))
@@ -415,12 +447,12 @@ function titleView(): string {
 }
 
 /** The RH+ credit at the foot of the title and end screens; `showCredit` in config.ts turns it off. */
-const credit = (): string => (CONFIG.showCredit ? `<p class="credit">${T.credit}</p>` : '');
+const credit = (): string => (SETTINGS.showCredit ? `<p class="credit">${T.credit}</p>` : '');
 
 function roundView(): string {
   const r = state.round;
   const isFinal = state.roundIdx === FINAL;
-  const prize = CONFIG.prizes[state.roundIdx];
+  const prize = SETTINGS.prizes[state.roundIdx];
   const price = PRICES[state.roundIdx];
   const done = r.step === 'result';
   const won = done && r.winnerId !== null;
@@ -435,7 +467,11 @@ function roundView(): string {
   } else if (r.step === 'bids' && r.bids.length === r.playerIds.length) {
     buttons = actions(btn(T.revealPrice, 'advance', 'Enter'));
   } else if (done) {
-    const next = !won ? T.bidAgain : isFinal ? T.seeWinners : state.roundIdx === FINAL - 1 ? T.toTheWheel : T.nextPrize;
+    const lastRound = state.roundIdx === NORMAL - 1;
+    const next = !won ? T.bidAgain
+      : isFinal || (lastRound && !RULES.final) ? T.seeWinners
+      : lastRound ? (RULES.wheel ? T.toTheWheel : T.toTheFinalGo)
+      : T.nextPrize;
     buttons = actions(btn(next, 'advance', 'Enter'));
   }
 
@@ -445,6 +481,8 @@ function roundView(): string {
     let callout: string;
     if (isFinal) {
       callout = `<small>${T.inTheFinal}</small><b>${r.playerIds.map(name).join(` <i>${T.and}</i> `)}</b>`;
+      // Without the wheel, say how the two were chosen (when there was a choice to make).
+      if (!RULES.wheel && NORMAL > 2) callout += `<small class="why">${T.closestFinalists}</small>`;
     } else if (lastId === undefined) {
       callout = `<small>${T.firstContestant}</small><b>…</b>`;
     } else {
@@ -455,7 +493,7 @@ function roundView(): string {
 
   let side = '';
   if (r.step === 'order') {
-    side = `<div class="board"><small>${T.bestOfWheel}</small><b>${name(r.playerIds[0])}</b>
+    side = `<div class="board"><small>${RULES.wheel ? T.bestOfWheel : T.closestToPrice}</small><b>${name(r.playerIds[0])}</b>
       <small>${T.firstOrSecond}</small></div>`;
   } else if (r.step === 'showcase' || r.step === 'bids') {
     side = `<div class="board"><small>${T.howMuch}</small><div class="price">?</div></div>`;
@@ -491,7 +529,7 @@ function roundView(): string {
   }).join('');
 
   return `
-    ${trail(isFinal ? FINAL + 1 : state.roundIdx)}
+    ${trail(isFinal ? STEPS.length - 1 : state.roundIdx)}
     <header>
       <div class="banner">${isFinal ? T.final : T.prizeNumber(state.roundIdx + 1)}</div>
       ${r.step === 'names' ? '' : `<div class="prize-name">${esc(prize.name)}</div>`}
@@ -529,7 +567,7 @@ function wheelView(): string {
   let panel = '';
   if (w.step === 'intro') {
     panel = `<div class="turn"><small>${T.twoSeats}</small>
-      <p>${T.wheelIntro[CONFIG.wheelEntrants]}<br />${T.wheelRules}</p>
+      <p>${T.wheelIntro[SETTINGS.wheelEntrants]}<br />${T.wheelRules}</p>
       ${actions(btn(T.startWheel, 'advance', 'Enter'))}</div>`;
   } else if (w.step === 'tbIntro') {
     panel = `<div class="turn"><small>${T.tie}</small><b>${w.order.map(name).join(' · ')}</b>
@@ -569,7 +607,7 @@ function wheelView(): string {
   }
 
   return `
-    ${trail(FINAL)}
+    ${trail(NORMAL)}
     <header><div class="banner">${w.tiebreak && w.step !== 'ranking' ? T.tiebreak : T.wheel}</div></header>
     <aside class="wheel-side">${panel}<div class="scores">${rows}</div></aside>`;
 }
@@ -578,15 +616,15 @@ function endView(): string {
   const rows = state.winners.map(
     (win) => `<div class="row finalist">
       <span class="row-name">${name(win.playerId)}</span>
-      <span class="row-score">${esc(CONFIG.prizes[win.prizeIdx].name)}</span>
+      <span class="row-score">${esc(SETTINGS.prizes[win.prizeIdx].name)}</span>
     </div>`,
   ).join('');
   return `
     <div class="title-screen">
       <div class="logo small">${T.congrats}</div>
       <div class="scores end">${rows}</div>
-      ${CONFIG.farewell ? `<div class="edition">${esc(CONFIG.farewell)}</div>` : ''}
-      ${CONFIG.edition ? `<div class="occasion">${esc(CONFIG.edition)}</div>` : ''}
+      ${SETTINGS.farewell ? `<div class="edition">${esc(SETTINGS.farewell)}</div>` : ''}
+      ${SETTINGS.edition ? `<div class="occasion">${esc(SETTINGS.edition)}</div>` : ''}
       ${credit()}
     </div>`;
 }
@@ -905,8 +943,8 @@ async function boot(): Promise<void> {
   // Load the sounds now; they stay silent until the first click or key press.
   sfx.unlock();
   // A logo dropped into public/local/ wins over the one in config.ts; with neither, the lettering shows.
-  for (const file of [...LOCAL_LOGOS, CONFIG.logoImage].filter(Boolean)) {
-    logoSrc = await loadLogo(`${import.meta.env.BASE_URL}${file}`, CONFIG.logoCutout);
+  for (const file of [...LOCAL_LOGOS, SETTINGS.logoImage].filter(Boolean)) {
+    logoSrc = await loadLogo(`${import.meta.env.BASE_URL}${file}`, SETTINGS.logoCutout);
     if (logoSrc) break;
   }
   render();

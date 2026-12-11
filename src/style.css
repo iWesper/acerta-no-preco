@@ -478,6 +478,14 @@ header {
   text-transform: uppercase;
   animation: rise 0.45s var(--out) 0.12s backwards;
 }
+/* Why these two are in the final, when there was no wheel to decide it. */
+.callout small.why {
+  font-family: var(--body);
+  font-size: calc(3 * var(--u));
+  text-transform: none;
+  max-width: 80vw;
+  text-align: center;
+}
 .callout .actions {
   flex-direction: row;
   justify-content: center;

@@ -1,0 +1,99 @@
+import { CONFIG, type GameConfig, type Prize, type PrizeModel } from './config';
+import type { BidRule, WheelRule } from './game';
+import { PRESET_IDS, resolveRules, type Preset, type Rules } from './rules';
+
+/**
+ * The settings a game is played with: config.ts gives the defaults, and a setup
+ * saved in this browser goes on top. Everything read from storage (or, later,
+ * from a setup file) is checked field by field; anything unexpected is dropped
+ * and the default stays.
+ */
+
+export const SETUP_KEY = 'acerta-no-preco:setup';
+export const SETUP_APP = 'acerta-no-preco';
+export const SETUP_VERSION = 1;
+
+const MODELS: PrizeModel[] = ['balloon', 'stand', 'platter', 'wine', 'gift'];
+const BID_RULES: BidRule[] = ['under', 'closest'];
+const WHEEL_RULES: WheelRule[] = ['runnerUp', 'losers', 'everyone'];
+export const CONTESTANTS = { min: 2, max: 5 };
+export const MAX_PRIZES = 12;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined);
+const oneOf = <T extends string>(v: unknown, list: readonly T[]) => (list.includes(v as T) ? (v as T) : undefined);
+const bool = (v: unknown) => (typeof v === 'boolean' ? v : undefined);
+
+/** Only a file that ships with the game: no web addresses, no leaving public/. */
+function localPath(v: unknown): string | undefined {
+  const s = text(v, 200);
+  if (s === undefined) return undefined;
+  return s === '' || (/^[\w\-./]+$/.test(s) && !s.startsWith('/') && !s.includes('..')) ? s : undefined;
+}
+
+function prize(v: unknown): Prize | null {
+  if (!isRecord(v)) return null;
+  const name = text(v.name, 60);
+  const price = typeof v.price === 'number' && Number.isFinite(v.price) ? Math.round(v.price * 100) / 100 : NaN;
+  if (!name || !(price > 0 && price < 100_000)) return null;
+  return { name, price, model: oneOf(v.model, MODELS) ?? 'gift' };
+}
+
+/** The valid fields of a stored setup; anything else is left out. */
+export function parseSettings(raw: unknown): Partial<GameConfig> {
+  if (!isRecord(raw)) return {};
+  const out: Partial<GameConfig> = {};
+  const set = <K extends keyof GameConfig>(key: K, value: GameConfig[K] | undefined) => {
+    if (value !== undefined) out[key] = value;
+  };
+  set('edition', text(raw.edition, 80));
+  set('occasion', text(raw.occasion, 80));
+  set('farewell', text(raw.farewell, 80));
+  set('logoImage', localPath(raw.logoImage));
+  set('logoCutout', bool(raw.logoCutout));
+  set('showCredit', bool(raw.showCredit));
+  set('preset', oneOf(raw.preset, PRESET_IDS));
+  set('bidRule', oneOf(raw.bidRule, BID_RULES));
+  set('wheel', bool(raw.wheel));
+  set('final', bool(raw.final));
+  set('wheelEntrants', oneOf(raw.wheelEntrants, WHEEL_RULES));
+  const n = raw.contestantsPerRound;
+  if (Number.isInteger(n) && (n as number) >= CONTESTANTS.min && (n as number) <= CONTESTANTS.max) {
+    out.contestantsPerRound = n as number;
+  }
+  if (Array.isArray(raw.prizes)) {
+    const prizes = raw.prizes.slice(0, MAX_PRIZES).map(prize);
+    if (prizes.length && prizes.every((p) => p)) out.prizes = prizes as Prize[];
+  }
+  return out;
+}
+
+/** The settings inside a stored setup, or null when it is missing or not ours. */
+export function readSetup(raw: string | null): Partial<GameConfig> | null {
+  if (!raw) return null;
+  try {
+    const file: unknown = JSON.parse(raw);
+    if (!isRecord(file) || file.app !== SETUP_APP || typeof file.version !== 'number') return null;
+    if (file.version > SETUP_VERSION) return null;
+    return parseSettings(file.settings);
+  } catch {
+    return null;
+  }
+}
+
+function storedSetup(): Partial<GameConfig> | null {
+  try {
+    return readSetup(localStorage.getItem(SETUP_KEY));
+  } catch {
+    return null;
+  }
+}
+
+/** config.ts with the stored setup on top. */
+export function loadSettings(defaults: GameConfig = CONFIG, stored = storedSetup()): GameConfig {
+  return { ...defaults, ...stored };
+}
+
+export const SETTINGS: GameConfig = loadSettings();
+export const RULES: Rules = resolveRules(SETTINGS, SETTINGS.prizes.length);
+export type { Preset };

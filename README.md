@@ -105,6 +105,18 @@ There's one round per prize. The last prize is the **Montra Final** (the final s
 
 Nobody wins twice, and the end screen lists every winner with their prize. `wheelEntrants` in [`src/config.ts`](src/config.ts) changes who spins: `'runnerUp'`, `'losers'` (everyone who didn't win) or `'everyone'`.
 
+### Ways to play
+
+A full show with the wheel takes a while. Pick a shorter one with `preset` in [`src/config.ts`](src/config.ts):
+
+| Preset | Who wins a round | The wheel | Montra Final |
+| --- | --- | --- | --- |
+| `'classico'` (default) | Closest **without going over** | ✅ | ✅ the two best on the wheel |
+| `'rapido'` | Closest **without going over** | — | ✅ the two round winners who came closest to their price |
+| `'miudos'` | Closest, **even if over**, so there's always a winner | — | — every prize is a normal round |
+
+"Closest to their price" counts as a share of the price, so a 1 € miss on a 10 € prize counts the same as a 10 € miss on a 100 € one. Any single rule can still be changed on its own with `bidRule` (`'under'` or `'closest'`), `wheel` and `final`.
+
 ### Controls
 
 | Key | What it does |
@@ -166,7 +178,7 @@ Open the address it prints. `pnpm dev` is the same with live reload, for while y
 
 | What | Where |
 | --- | --- |
-| Event name, prizes, prices, who spins the wheel | [`src/config.ts`](src/config.ts) |
+| Event name, prizes, prices, way to play, who spins the wheel | [`src/config.ts`](src/config.ts) |
 | Your logo and sounds, kept out of git | [`public/local/`](public/local/README.md) |
 | Every word on screen (to reword or translate) | [`src/strings.ts`](src/strings.ts) |
 | Sound cues and their file names | [`public/sfx/README.md`](public/sfx/README.md) |
@@ -225,6 +237,7 @@ It's in the bottom-right corner of the title screen. [CHANGELOG.md](CHANGELOG.md
 ## Roadmap
 
 - [x] **v1**: the full show, config file, own logo and sounds, saved games, phone layout
+- [ ] **1.1** ([milestone](https://github.com/iWesper/acerta-no-preco/milestone/1)): ways to play, prize photos, four languages, a setup screen, offline play
 - [ ] A setup screen in the browser, so prizes can be changed without touching code
 - [ ] A complete sound set synthesised in code, so it sounds like a show with no audio files at all
 - [ ] Translations
@@ -268,7 +281,8 @@ Released under the [MIT License](LICENSE).
 
 ### Preparar a tua festa
 
-- **Prémios, preços e nome da festa:** em [`src/config.ts`](src/config.ts). O último prémio da lista é o da Montra Final.
+- **Prémios, preços e nome da festa:** em [`src/config.ts`](src/config.ts). Com Montra Final, o último prémio da lista é o dela.
+- **Forma de jogar:** `preset` em [`src/config.ts`](src/config.ts). **Clássico** é o espetáculo completo, com a roda e a Montra Final. **Rápido** salta a roda: vão à final os dois vencedores que ficaram mais perto do preço. **Miúdos** dá o prémio a quem ficar mais perto, mesmo que passe, e não tem roda nem final.
 - **Logótipo e sons próprios:** na pasta [`public/local/`](public/local/README.md). Ficam só no teu computador. Usa apenas ficheiros que tenhas direito a usar.
 - **Textos do ecrã:** todos em [`src/strings.ts`](src/strings.ts).
 

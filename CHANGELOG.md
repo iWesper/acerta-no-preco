@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Ways to play**, with `preset` in `src/config.ts`: **Clássico** (the full show, as before), **Rápido** (no wheel: the two round winners who came closest to their price play the Montra Final) and **Miúdos** (the closest bid wins even if over, and every prize is a normal round). `bidRule`, `wheel` and `final` change one rule at a time.
+- A setup saved in the browser goes on top of `src/config.ts`, ready for the setup screen.
+
+### Changed
+
+- A game saved under other rules, or with a different number of prizes, starts fresh instead of resuming.
+
 ## [1.0.0] - 2026-12-10
 
 ### Added

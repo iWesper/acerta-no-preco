@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { CONFIG } from './config';
+import { SETTINGS } from './settings';
 import { buildPrize, type Model } from './models';
 import { Wheel } from './wheel';
 
@@ -110,7 +110,7 @@ export class Stage {
   private prize(idx: number): Model {
     let model = this.prizes.get(idx);
     if (!model) {
-      model = buildPrize(CONFIG.prizes[idx].model);
+      model = buildPrize(SETTINGS.prizes[idx].model);
       // Normalise every prize to the same footprint on the turntable.
       const obj = model.object;
       const size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
