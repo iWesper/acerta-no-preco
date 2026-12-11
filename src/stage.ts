@@ -34,6 +34,8 @@ export class Stage {
   private entered = 0;
   private wheelEntered = 0;
   private last = performance.now() / 1000;
+  /** An empty stage is drawn once, then left alone until something changes. */
+  private blankDrawn = false;
   private width = 1;
   private height = 1;
 
@@ -121,6 +123,7 @@ export class Stage {
 
   private setMode(mode: Mode): void {
     this.mode = mode;
+    this.blankDrawn = false;
     this.showcase.visible = mode === 'prize';
     this.wheel.group.visible = mode === 'wheel';
   }
@@ -167,12 +170,19 @@ export class Stage {
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
+    this.blankDrawn = false;
   }
 
   private frame(): void {
     const now = performance.now() / 1000;
     const dt = Math.min(0.05, now - this.last);
     this.last = now;
+    // Nothing on stage (the title screen, most of Personalizar): clear it once and stop
+    // drawing, so an idle stage costs nothing and the page around it stays responsive.
+    if (this.mode === 'none') {
+      if (this.blankDrawn) return;
+      this.blankDrawn = true;
+    }
     const { width: w, height: h } = this;
     const aspect = w / h;
     const portrait = aspect < 1;
