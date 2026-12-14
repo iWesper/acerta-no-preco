@@ -5,7 +5,7 @@
   "description": "A price-guessing game show for the stage: rounds, a wheel and a final showcase, projected for the whole room.",
   "license": "MIT",
   "author": "Luís Costa <hello@luiscosta.dev> (https://luiscosta.dev)",
-  "homepage": "https://acerta-no-preco.vercel.app/",
+  "homepage": "https://acerta.luiscosta.dev/",
   "repository": {
     "type": "git",
     "url": "https://github.com/iWesper/acerta-no-preco"
