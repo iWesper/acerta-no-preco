@@ -11,7 +11,7 @@ Project it, call people up from the crowd, and let them guess what the prizes co
 
 <br>
 
-[![Play now](https://img.shields.io/badge/%E2%96%B6%20%20Play%20now-preco.luiscosta.dev-ffdd00?style=for-the-badge&labelColor=0b2a8c)](https://preco.luiscosta.dev/)
+[![Play now](https://img.shields.io/badge/%E2%96%B6%20%20Play%20now-acerta.luiscosta.dev-ffdd00?style=for-the-badge&labelColor=0b2a8c)](https://acerta.luiscosta.dev/)
 
 [![CI](https://github.com/iWesper/acerta-no-preco/actions/workflows/ci.yml/badge.svg)](https://github.com/iWesper/acerta-no-preco/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/iWesper/acerta-no-preco?label=release&color=2463ff)](https://github.com/iWesper/acerta-no-preco/releases)
@@ -138,7 +138,7 @@ Pick whichever fits. None of them costs anything.
 
 <br>
 
-Open **[preco.luiscosta.dev](https://preco.luiscosta.dev/)** on the laptop connected to the projector, and press any key to wake the sound. **Começar** goes full screen by itself.
+Open **[acerta.luiscosta.dev](https://acerta.luiscosta.dev/)** on the laptop connected to the projector, and press any key to wake the sound. **Começar** goes full screen by itself.
 
 It opens with an example show, ready to play. **Personalizar**, next to **Começar**, opens a panel beside the stage: the event, the way to play and the prizes, with photos if you like, and the stage shows each change as you make it. Everything is kept in that browser as you go, and deleting something can be undone. **Guardar num ficheiro** saves the whole setup, photos included, so the laptop on stage can open it. The prices are the secret of the show, so prepare them away from the projector; the panel keeps them hidden until you ask to see one.
 
@@ -280,7 +280,7 @@ Released under the [MIT License](LICENSE).
 
 ### Três formas de o usar
 
-1. **Jogar já:** abre **[preco.luiscosta.dev](https://preco.luiscosta.dev/)**. Começa com um exemplo pronto a jogar. Em **Personalizar** mudas o evento, a forma de jogar e os prémios, com fotos se quiseres, e o palco mostra cada mudança. Carrega numa tecla para ligar o som; **Começar** põe o ecrã inteiro.
+1. **Jogar já:** abre **[acerta.luiscosta.dev](https://acerta.luiscosta.dev/)**. Começa com um exemplo pronto a jogar. Em **Personalizar** mudas o evento, a forma de jogar e os prémios, com fotos se quiseres, e o palco mostra cada mudança. Carrega numa tecla para ligar o som; **Começar** põe o ecrã inteiro.
 2. **A tua cópia online, sem instalar nada:** faz *Fork* deste repositório no GitHub, edita os prémios em [`src/config.ts`](src/config.ts) diretamente no site (o lápis ✏️) e importa o teu *fork* no [Vercel](https://vercel.com). Ficas com o teu próprio link, e cada alteração no GitHub atualiza o site.
 3. **No teu computador:** instala o [Node.js 22](https://nodejs.org) e o [pnpm](https://pnpm.io), e na pasta do projeto corre `pnpm install` e `pnpm build && pnpm preview`. É a opção para usar o teu logótipo e os teus sons.
 
