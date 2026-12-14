@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- A link to the game shared in a message or on social media shows a preview, with a picture of the game.
+
+### Changed
+
+- The game now lives at **[preco.luiscosta.dev](https://preco.luiscosta.dev/)**. A setup saved in the browser stays with the address it was made on: to bring one across, use **Guardar num ficheiro** on the old address and **Abrir um ficheiro** on the new one.
+- The name in the credit line links to the site of the person who made the game, in a new tab, so the game keeps running.
+
 ## [1.1.0] - 2026-12-11
 
 ### Added
