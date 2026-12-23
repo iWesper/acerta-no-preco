@@ -318,6 +318,32 @@ header {
   display: flex;
   gap: calc(1 * var(--u));
 }
+/* On a wide screen they stack, in the margin left of the first contestant. */
+@media (orientation: landscape) {
+  #tools {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: calc(0.8 * var(--u));
+    max-width: 12vw;
+  }
+  #tools .btn { text-align: left; white-space: normal; }
+  /* A long line about playing offline wraps instead of running into the credit. */
+  .title-screen > .version { max-width: 19vw; text-align: right; }
+}
+#tools .btn:focus-visible {
+  opacity: 1;
+  outline: calc(0.4 * var(--u)) solid var(--gold);
+  outline-offset: calc(0.3 * var(--u));
+}
+/* Read out, not shown. */
+#live {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .btn.tool {
   gap: calc(0.8 * var(--u));
   padding: calc(0.8 * var(--u)) calc(1.4 * var(--u)) calc(0.7 * var(--u));
@@ -620,9 +646,16 @@ header {
   justify-content: center;
   gap: 2.5vw;
 }
+/* However many contestants there are, they share the space between the margins. */
+@media (orientation: landscape) {
+  .pods { left: 12vw; right: 12vw; }
+}
 .pod {
   position: relative;
   width: 21vw;
+  /* With four or five contestants they get narrower, and the text inside follows. */
+  min-width: 0;
+  container-type: inline-size;
   padding: calc(1.8 * var(--u)) calc(1 * var(--u)) calc(1.6 * var(--u));
   text-align: center;
   background: linear-gradient(180deg, #2f6cf0, #0a2390);
@@ -635,7 +668,7 @@ header {
 }
 .pod-name {
   font-family: var(--display);
-  font-size: calc(3.3 * var(--u));
+  font-size: min(calc(3.3 * var(--u)), 13cqw);
   line-height: 1.1;
   text-transform: uppercase;
   white-space: nowrap;
@@ -646,7 +679,7 @@ header {
   margin-top: calc(1 * var(--u));
   padding: calc(1.1 * var(--u)) 0 calc(0.7 * var(--u));
   font-family: var(--display);
-  font-size: calc(4.4 * var(--u));
+  font-size: min(calc(4.4 * var(--u)), 17cqw);
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: #ffe98a;
@@ -989,8 +1022,8 @@ header {
   .price { padding: calc(1.2 * var(--u)) calc(1 * var(--u)) calc(0.8 * var(--u)); font-size: calc(6 * var(--u)); }
   .pods { bottom: calc(13 * var(--u)); gap: 2vw; }
   .pod { width: 29vw; padding: calc(1.4 * var(--u)) calc(0.8 * var(--u)) calc(1.2 * var(--u)); }
-  .pod-name { font-size: calc(2.8 * var(--u)); }
-  .pod-bid { font-size: calc(3.3 * var(--u)); }
+  .pod-name { font-size: min(calc(2.8 * var(--u)), 14cqw); }
+  .pod-bid { font-size: min(calc(3.3 * var(--u)), 18cqw); }
 
   /* Kept in the top half so the on-screen keyboard never covers it. */
   #entry-wrap { top: calc(23 * var(--u)); bottom: auto; width: 92vw; gap: calc(1.2 * var(--u)); padding-left: calc(2.2 * var(--u)); }

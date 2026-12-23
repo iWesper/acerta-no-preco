@@ -8,11 +8,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - A link to the game shared in a message or on social media shows a preview, with a picture of the game.
+- <kbd>N</kbd> starts a new game (press it twice) and <kbd>F</kbd> goes full screen, during the game too. The corner buttons can also be reached with <kbd>Tab</kbd>, even while a name or a bid is being typed.
+- Screen readers now hear what happens on stage: the prize, each bid, the price, the winner and the wheel.
 
 ### Changed
 
 - The game now lives at **[acerta.luiscosta.dev](https://acerta.luiscosta.dev/)**. A setup saved in the browser stays with the address it was made on: to bring one across, use **Guardar num ficheiro** on the old address and **Abrir um ficheiro** on the new one.
 - The name in the credit line links to the site of the person who made the game, in a new tab, so the game keeps running.
+- **Every prize looks better.** The platter is hand-painted and faces the audience, the present has printed paper and a proper bow, the hamper is woven and lined, the game stand has real covers and controllers, and the bottle has a back label. Prizes cast a soft shadow, the pedestal has its own lights, and a band of light crosses the prize when it appears and when its price is revealed.
+- **The wheel** has marquee bulbs that run while it spins, raised numbers, and the number it lands on lights up. It stays inside the picture all the way round.
+- **Smoother on old laptops.** The curtain opens without a hitch, the title screen shows up sooner, the wheel uses no power while it waits, and if a laptop still can't keep up, the 3D picture gets a little less sharp instead of jerky.
+- Confetti turns over as it falls and is sharp on high-resolution screens.
+
+### Fixed
+
+- The corner buttons no longer sit on top of the first contestant.
+- The version line no longer runs into the credit on the title screen.
+- The wheel shows a dash instead of a 0 before the first spin lands.
+- With reduced motion there is no confetti, and the wheel appears without rising into place.
 
 ## [1.1.0] - 2026-12-11
 

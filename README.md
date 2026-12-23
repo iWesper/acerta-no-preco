@@ -126,8 +126,10 @@ A full show with the wheel takes a while. Pick a shorter one with `preset` in [`
 | <kbd>1</kbd> / <kbd>2</kbd> | Montra Final: bid first or second |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo the last step |
 | <kbd>P</kbd> | On the title screen: open the setup |
+| <kbd>N</kbd> | New game (press it twice) |
+| <kbd>F</kbd> | Full screen |
 
-**Undo**, **New game** (it asks for a second click) and **Full screen** sit in the bottom-left corner. Anything that moves respects reduced motion.
+**Undo**, **New game** (it asks for a second click) and **Full screen** sit in the bottom-left corner; while a name or a bid is being typed, <kbd>Tab</kbd> reaches them. Anything that moves respects reduced motion.
 
 ## Run it at your event
 

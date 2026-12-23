@@ -145,6 +145,7 @@ const entryWrap = document.getElementById('entry-wrap')!;
 const entryLabel = document.getElementById('entry-label')!;
 const entry = document.getElementById('entry') as HTMLInputElement;
 const curtain = document.getElementById('curtain')!;
+const live = document.getElementById('live')!;
 let curtainMoving = false;
 
 const sfx = new Sfx();
@@ -245,6 +246,7 @@ async function reveal(): Promise<void> {
   sfx.play('preco');
   el.textContent = T.money(price);
   el.classList.add('landed');
+  stage.shine();
   await wait(1100);
   const isFinal = state.roundIdx === FINAL;
   mutate(() => {
@@ -271,9 +273,11 @@ async function presentPrize(): Promise<void> {
   // Swap the scene behind the closed curtain.
   mutate(() => (state.round.step = 'showcase'));
   curtain.className = 'closed';
+  stage.cover(true);
   await wait(1700);
   sfx.stop('suspense');
   sfx.play('montra');
+  stage.cover(false);
   stage.replayEntrance();
   curtain.className = 'opening';
   await wait(1300);
@@ -457,7 +461,10 @@ function chooseOrder(bestGoesFirst: boolean): void {
 
 /** An on-screen button; `key` is the keyboard shortcut shown next to the label. */
 function btn(label: string, action: string, key = '', cls = ''): string {
-  return `<button class="btn ${cls}" data-action="${action}" tabindex="-1">${label}${key ? `<kbd>${key}</kbd>` : ''}</button>`;
+  // The corner tools are the only buttons reached with Tab: everything else has its key, and
+  // keeping them out of the way leaves the typing in the name and bid field.
+  const reach = cls === 'tool' ? `data-key="${action}"` : 'tabindex="-1"';
+  return `<button class="btn ${cls}" data-action="${action}" ${reach}>${label}${key ? `<kbd>${key}</kbd>` : ''}</button>`;
 }
 
 const actions = (...buttons: string[]): string => `<div class="actions">${buttons.join('')}</div>`;
@@ -644,6 +651,8 @@ function wheelView(): string {
     const spins = w.spins[currentId] ?? [];
     const total = (w.tiebreak ? (w.tb[currentId] ?? []).at(-1) : sum(spins)) ?? 0;
     const last = w.idx + 1 === w.order.length;
+    // Before the first spin lands there is no score yet, which isn't the same as a zero.
+    const score = total || '—';
     let cls = '';
     let msg = '';
     let buttons = '';
@@ -664,7 +673,7 @@ function wheelView(): string {
     panel = `<div class="turn ${cls}" data-key="turn-${currentId}-${w.tiebreak}">
       <small>${w.tiebreak ? T.tiebreak : T.contestantOf(w.idx + 1, w.order.length)}</small>
       <b>${name(currentId)}</b>
-      <div class="turn-total" data-key="total-${total}">${total}</div>
+      <div class="turn-total" data-key="total-${score}">${score}</div>
       <p>${msg}</p>
       ${buttons}
     </div>`;
@@ -736,8 +745,9 @@ function toolbar(): string {
   const inGame = state.phase !== 'title';
   return [
     inGame && history.length ? btn(`${ICONS.undo}${T.undo}`, 'undo', 'Ctrl+Z', 'tool') : '',
-    inGame ? btn(newGameLabel(), 'newgame', '', 'tool') : '',
-    btn(`${ICONS.expand}${T.fullscreen}`, 'fullscreen', '', 'tool'),
+    // While a name or a bid is being typed, letters belong to it.
+    inGame ? btn(newGameLabel(), 'newgame', entryMode() ? '' : 'N', 'tool') : '',
+    btn(`${ICONS.expand}${T.fullscreen}`, 'fullscreen', entryMode() ? '' : 'F', 'tool'),
   ].join('');
 }
 
@@ -869,10 +879,12 @@ function paint(): void {
       mode === 'name' ? T.contestantN(r.playerIds.length + 1) : T.bidOf(state.players[r.playerIds[r.bids.length]]);
     entry.inputMode = mode === 'bid' ? 'decimal' : 'text';
     entry.placeholder = mode === 'bid' ? T.bidPlaceholder : T.namePlaceholder;
-    entry.focus();
+    // Someone moving through the corner tools with Tab stays there.
+    if (!tools.contains(document.activeElement)) entry.focus();
   } else {
     entry.blur();
   }
+  say(p ? '' : spoken());
   if (refocusSetup && state.phase === 'title') {
     refocusSetup = false;
     ui.querySelector<HTMLElement>('[data-action="setup"]')?.focus();
@@ -884,6 +896,70 @@ function paint(): void {
   } else if (state.phase === 'round' && state.round.step !== 'names') stage.showPrize(state.roundIdx);
   else if (state.phase === 'wheel') stage.showWheel();
   else stage.hide();
+  if (!p) getReady();
+}
+
+/** Builds what comes next while nothing is moving, so it's there the moment it's shown. */
+function getReady(): void {
+  if (state.phase === 'title') stage.prepare(pendingSave?.roundIdx ?? 0);
+  else if (state.phase === 'round' && state.round.step === 'names') {
+    stage.prepare(state.roundIdx);
+    if (RULES.wheel && state.roundIdx !== FINAL) stage.prepareWheel();
+  } else if (state.phase === 'wheel' && state.wheel.step === 'intro') stage.prepare(FINAL);
+}
+
+// ---------------------------------------------------------- read out loud
+
+/** What just happened, for screen readers: the screen says it with size, colour and movement. */
+function spoken(): string {
+  const who = (id: number) => state.players[id];
+  const both = (ids: number[]) => ids.map(who).join(` ${T.and} `);
+  if (state.phase === 'round') {
+    const r = state.round;
+    const isFinal = state.roundIdx === FINAL;
+    switch (r.step) {
+      case 'names': {
+        if (isFinal) return `${T.inTheFinal}: ${both(r.playerIds)}`;
+        const last = r.playerIds.at(-1);
+        return last === undefined ? T.firstContestant : `${who(last)}, ${T.comeOnDown}`;
+      }
+      case 'showcase':
+        return `${isFinal ? T.final : T.prizeNumber(state.roundIdx + 1)}: ${SETTINGS.prizes[state.roundIdx].name}. ${T.howMuch}`;
+      case 'order':
+        return `${who(r.playerIds[0])}: ${T.firstOrSecond}`;
+      case 'bids':
+        return r.bids.length ? `${who(r.playerIds[r.bids.length - 1])}: ${T.money(r.bids[r.bids.length - 1])}` : '';
+      case 'reveal':
+        return T.priceIs;
+      case 'result':
+        return r.winnerId === null
+          ? `${T.allOver} ${T.allOverNote.replace(/<[^>]+>/g, ' ')}`
+          : `${T.price}: ${T.money(PRICES[state.roundIdx])}. ${T.won}: ${who(r.winnerId)}.`;
+    }
+  }
+  if (state.phase === 'wheel') {
+    const w = state.wheel;
+    if (w.step === 'intro') return T.twoSeats;
+    if (w.step === 'tbIntro') return `${T.tie}: ${both(w.order)}`;
+    if (w.step === 'ranking') return `${T.toTheFinal}: ${both(w.finalists)}`;
+    const id = w.order[w.idx];
+    const spins = w.spins[id] ?? [];
+    const total = (w.tiebreak ? (w.tb[id] ?? []).at(-1) : sum(spins)) ?? 0;
+    if (w.step === 'aim') return `${who(id)}. ${spins.length && !w.tiebreak ? T.secondSpin : T.aim}`;
+    if (w.step === 'spinning') return T.spinning;
+    if (w.step === 'decide') return `${who(id)}: ${total}. ${T.stayOrSpin}`;
+    return `${who(id)}: ${total}. ${!w.tiebreak && total > 100 ? T.bust : !w.tiebreak && total === 100 ? T.hundred : ''}`;
+  }
+  if (state.phase === 'end') {
+    return `${T.congrats} ${state.winners.map((win) => `${who(win.playerId)}: ${SETTINGS.prizes[win.prizeIdx].name}.`).join(' ')}`;
+  }
+  return '';
+}
+
+/** Announced once each time it changes; the strings may carry line breaks meant for the screen. */
+function say(text: string): void {
+  const plain = text.replace(/<[^>]+>/g, ' ').trim();
+  if (live.textContent !== plain) live.textContent = plain;
 }
 
 // ------------------------------------------------------------------ input
@@ -1038,6 +1114,9 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  // Tab moves between the field and the corner tools, and a tool is pressed like any button.
+  if (e.key === 'Tab' || e.key === 'Shift') return;
+  if ((e.key === 'Enter' || e.key === ' ') && tools.contains(document.activeElement)) return;
 
   if (entryMode()) {
     if (e.key === 'Enter') act('submit');
@@ -1052,8 +1131,10 @@ window.addEventListener('keydown', (e) => {
     // Keep the digit out of the bid field that opens next.
     e.preventDefault();
     act(e.key === '1' ? 'order1' : 'order2');
-  } else if (e.key.toLowerCase() === 'n' && state.phase === 'title' && pendingSave) {
+  } else if (e.key.toLowerCase() === 'n' && (state.phase !== 'title' || pendingSave)) {
     act('newgame');
+  } else if (e.key.toLowerCase() === 'f') {
+    act('fullscreen');
   } else if (e.key.toLowerCase() === 'p' && state.phase === 'title') {
     act('setup');
   } else if (e.key.toLowerCase() === 'u' && state.phase === 'title') {

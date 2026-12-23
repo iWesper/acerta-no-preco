@@ -86,7 +86,7 @@ test('when every bid is over, the price stays secret and they bid again', async 
   await enter(page, '20,00', '30,00', '40,00');
   await button(page, /Revelar o preço/).click();
 
-  await expect(page.getByText('Todos acima!')).toBeVisible();
+  await expect(page.getByText('Todos acima!', { exact: true })).toBeVisible();
   await expect(page.locator('.board')).not.toContainText('12,49');
   await button(page, /Novos lances/).click();
   await expect(page.locator('#entry')).toBeFocused();
