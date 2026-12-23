@@ -108,7 +108,7 @@ test('the stage, from the title screen to the winners', async ({ page }) => {
     await expectAccessible(page);
     await page.getByRole('button', { name: next }).click();
   }
-  await expect(page.getByText('Parabéns!')).toBeVisible();
+  await expect(page.getByText('Parabéns!', { exact: true })).toBeVisible();
   await settled(page);
   await expectAccessible(page);
 });
@@ -162,6 +162,8 @@ test('the wheel and the Montra Final', async ({ page }) => {
     name: /^(Rodar!|Ficar com \d+|Ver o resultado|Próximo concorrente|Começar o desempate|Montra Final!|Apresentar o prémio|Continuar)/,
   });
   for (let i = 0; i < 40 && !(await page.getByRole('button', { name: /Licita em 1.º/ }).isVisible()); i++) {
+    // Presses are ignored while the curtain moves, so they would only be wasted.
+    await expect(page.locator('#curtain')).toHaveAttribute('class', '', { timeout: 10_000 });
     await step.first().click({ timeout: 20_000 });
   }
 
