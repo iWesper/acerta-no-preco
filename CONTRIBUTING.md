@@ -46,7 +46,10 @@ pnpm dev          # http://localhost:5173
 | `src/rules.ts` | The ways to play (Clássico, Rápido, Miúdos) and how a preset and single rules combine. Unit-tested in `rules.test.ts`. |
 | `src/settings.ts` | The settings a game uses: `src/config.ts`, with a setup saved in the browser on top. Everything read from storage is checked field by field. |
 | `src/main.ts` | Rendering, input and the flow between screens. |
-| `src/stage.ts`, `src/models.ts` | The three.js stage, the procedural 3D prizes and the framed prize photo. |
+| `src/stage.ts`, `src/studio.ts` | The three.js stage: what is on show, when it is drawn, and getting the next prize ready ahead of time. The pedestal and its lights. |
+| `src/models.ts`, `src/prints.ts` | The 3D prizes and the framed prize photo, and the pictures and textures printed on them. All drawn in code. |
+| `src/shapes.ts`, `src/materials.ts`, `src/occlusion.ts` | What models are made with: parts that are melted into a few meshes, the studio light (one small shader, no environment map), and shade worked out once when a model is built. |
+| `src/quality.ts` | Lowers the resolution of the 3D picture on a laptop that can't keep up. Unit-tested. |
 | `src/wheel.ts` | The wheel. |
 | `src/sfx.ts` | Sound cues: your own files if present, otherwise synthesised. |
 | `src/confetti.ts` | Confetti. |
@@ -66,6 +69,7 @@ pnpm dev          # http://localhost:5173
    - Everything works **from the keyboard alone**, and every key has an on-screen button too.
    - Anything that moves respects **`prefers-reduced-motion`**. Test it (Chrome DevTools → Rendering → Emulate CSS media feature).
    - Use semantic HTML: real `<button>`s, headings, labels, `aria-live` for things the screen announces.
+   - Keep it light. A prize is drawn in a handful of draw calls and shares its shaders with all the others: build it from `part()` and `paint()`, and add a `print()` only for a surface that needs a picture.
    - No new network requests at runtime. No analytics, no CDNs, no external fonts: it must work offline and collect nothing.
 3. **Text.** All on-screen text lives in `src/i18n/`, in every language. Never hard-code words in `main.ts`; a new line goes into all four files.
 4. **Assets.** Every image, sound, font or 3D model you commit must be **yours or openly licensed**, and listed in [ASSETS.md](ASSETS.md) with its source and licence. CI fails otherwise.

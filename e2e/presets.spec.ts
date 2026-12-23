@@ -62,7 +62,7 @@ test('Miúdos: the closest bid wins even when over, and there is no wheel or fin
   await expect(board).toContainText('Bia');
   await button(page, /Ver os vencedores/).click();
 
-  await expect(page.getByText('Parabéns!')).toBeVisible();
+  await expect(page.getByText('Parabéns!', { exact: true })).toBeVisible();
   await expect(page.locator('.scores.end .row')).toHaveCount(2);
 });
 
@@ -104,7 +104,7 @@ test('Rápido: the two round winners closest to their price play the final', asy
   await button(page, /Revelar o preço/).click();
   await expect(page.locator('.board.win')).toContainText('Bia', { timeout: 15_000 });
   await button(page, /Ver os vencedores/).click();
-  await expect(page.getByText('Parabéns!')).toBeVisible();
+  await expect(page.getByText('Parabéns!', { exact: true })).toBeVisible();
   await expect(page.locator('.scores.end .row')).toHaveCount(4);
 });
 
