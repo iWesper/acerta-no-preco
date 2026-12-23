@@ -245,6 +245,7 @@ async function reveal(): Promise<void> {
   sfx.play('preco');
   el.textContent = T.money(price);
   el.classList.add('landed');
+  stage.shine();
   await wait(1100);
   const isFinal = state.roundIdx === FINAL;
   mutate(() => {
@@ -271,9 +272,11 @@ async function presentPrize(): Promise<void> {
   // Swap the scene behind the closed curtain.
   mutate(() => (state.round.step = 'showcase'));
   curtain.className = 'closed';
+  stage.cover(true);
   await wait(1700);
   sfx.stop('suspense');
   sfx.play('montra');
+  stage.cover(false);
   stage.replayEntrance();
   curtain.className = 'opening';
   await wait(1300);
@@ -878,6 +881,16 @@ function paint(): void {
   } else if (state.phase === 'round' && state.round.step !== 'names') stage.showPrize(state.roundIdx);
   else if (state.phase === 'wheel') stage.showWheel();
   else stage.hide();
+  if (!p) getReady();
+}
+
+/** Builds what comes next while nothing is moving, so it's there the moment it's shown. */
+function getReady(): void {
+  if (state.phase === 'title') stage.prepare(pendingSave?.roundIdx ?? 0);
+  else if (state.phase === 'round' && state.round.step === 'names') {
+    stage.prepare(state.roundIdx);
+    if (RULES.wheel && state.roundIdx !== FINAL) stage.prepareWheel();
+  } else if (state.phase === 'wheel' && state.wheel.step === 'intro') stage.prepare(FINAL);
 }
 
 // ------------------------------------------------------------------ input

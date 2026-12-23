@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WHEEL_VALUES } from './game';
-import { canvasTexture } from './models';
+import { canvasOf, faces, Lights, paint, STUDIO, type Light } from './materials';
+import { ball, box, melt, part, turned } from './shapes';
 
 const N = WHEEL_VALUES.length;
 const STEP = (Math.PI * 2) / N;
@@ -22,115 +23,146 @@ interface Spin {
   done: (value: number) => void;
 }
 
+/** Every number on one sheet, white on black: four across, five down. */
+const [COLS, ROWS] = [4, 5];
+function numbers(): HTMLCanvasElement {
+  // The shape of a slice, so the numbers aren't stretched.
+  const [w, h] = [448, 175];
+  return canvasOf(w * COLS, h * ROWS, (ctx) => {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, w * COLS, h * ROWS);
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '140px Bungee, Impact, sans-serif';
+    WHEEL_VALUES.forEach((value, i) => ctx.fillText(String(value), ((i % COLS) + 0.5) * w, (Math.floor(i / COLS) + 0.55) * h, w - 24));
+  }, true);
+}
+
+/** Marquee bulbs on each rim. */
+const BULBS = 40;
+/** Seconds the winning number and the bulbs flash for once the wheel stops. */
+const FLASH = 2.4;
+
 export class Wheel {
   readonly group = new THREE.Group();
   private drum = new THREE.Group();
-  private pointers: THREE.Object3D[] = [];
+  private pointers = new THREE.Group();
+  private lights: Lights;
   private angle = 0;
   private spinState: Spin | null = null;
   private lastIndex = 0;
   private flick = 0;
+  /** When the wheel last came to rest, for the flash. */
+  private landed = -Infinity;
 
-  constructor() {
-    const gold = new THREE.MeshStandardMaterial({ color: 0xf2c200, roughness: 0.3, metalness: 0.85 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x0a1f78, roughness: 0.5, metalness: 0.4 });
+  constructor(private calm: { matches: boolean }) {
+    const gold = paint(0xffbe2a, 0.22, 1);
+    const navy = paint(0x0b2380, 0.3, 0.2);
+    const drum = new THREE.Group();
 
-    const core = new THREE.Mesh(new THREE.CylinderGeometry(APOTHEM * 0.99, APOTHEM * 0.99, W, 60), dark);
+    const core = part(new THREE.CylinderGeometry(APOTHEM * 0.985, APOTHEM * 0.985, W, 60), navy);
     core.rotation.z = Math.PI / 2;
-    this.drum.add(core);
+    drum.add(core);
 
-    const sliceGeo = new THREE.PlaneGeometry(W, 2 * R * Math.sin(Math.PI / N));
+    // The numbered slices.
+    const chord = 2 * R * Math.sin(Math.PI / N);
+    const sheet = faces(numbers());
     WHEEL_VALUES.forEach((value, i) => {
-      const tex = canvasTexture(640, 250, (ctx) => {
-        const top = value === 100;
-        ctx.fillStyle = top ? '#e3262e' : i % 2 ? '#1845d0' : '#0b2a8c';
-        ctx.fillRect(0, 0, 640, 250);
-        ctx.strokeStyle = '#7fb0ff';
-        ctx.lineWidth = 10;
-        ctx.strokeRect(5, 5, 630, 240);
-        ctx.fillStyle = '#ffdd00';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.font = '190px Bungee, Impact, sans-serif';
-        ctx.fillText(String(value), 320, 138);
-      });
+      const slice = new THREE.PlaneGeometry(W, chord);
+      const uv = slice.getAttribute('uv');
+      const [cu, cv] = [i % COLS, ROWS - 1 - Math.floor(i / COLS)];
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, (cu + 0.01 + uv.getX(k) * 0.98) / COLS, (cv + 0.01 + uv.getY(k) * 0.98) / ROWS);
+      // Its place on the wheel travels where the roughness would, so the shader can light one up.
+      const look = { ...sheet, color: new THREE.Color(value === 100 ? 0xe3101c : i % 2 ? 0x1a4ff0 : 0x0a2aa8), roughness: i };
       const pivot = new THREE.Group();
       pivot.rotation.x = -i * STEP;
-      const plane = new THREE.Mesh(
-        sliceGeo,
-        // Mostly self-lit, so the colours stay saturated under the stage lights.
-        new THREE.MeshStandardMaterial({
-          map: tex,
-          color: 0x555555,
-          emissive: 0xffffff,
-          emissiveMap: tex,
-          emissiveIntensity: 0.7,
-          roughness: 1,
-          envMapIntensity: 0.1,
-        }));
-      plane.position.z = APOTHEM;
-      pivot.add(plane);
-      this.drum.add(pivot);
-    });
-
-    const burst = canvasTexture(512, 512, (ctx) => {
-      ctx.translate(256, 256);
-      for (let i = 0; i < N; i++) {
-        ctx.fillStyle = i % 2 ? '#1845d0' : '#ffdd00';
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.arc(0, 0, 256, i * STEP, (i + 1) * STEP);
-        ctx.fill();
+      pivot.add(part(slice, look, 0, 0, APOTHEM));
+      // A gold bar over the seam to the next slice, with a peg at each end for the pointers.
+      const seam = new THREE.Group();
+      seam.rotation.x = -STEP / 2;
+      seam.add(part(box(W, 0.05, 0.05, 0.015, 1), gold, 0, 0, R - 0.005));
+      for (const side of [-1, 1]) {
+        const peg = part(new THREE.CylinderGeometry(0.045, 0.045, 0.2, 10), gold, side * (W / 2 + 0.02), 0, R + 0.08);
+        peg.rotation.x = Math.PI / 2;
+        seam.add(peg, part(ball(0.06, 10), gold, side * (W / 2 + 0.02), 0, R + 0.19));
       }
-      ctx.fillStyle = '#071a63';
-      ctx.beginPath();
-      ctx.arc(0, 0, 70, 0, Math.PI * 2);
-      ctx.fill();
+      pivot.add(seam);
+      drum.add(pivot);
     });
-    const sideMat = new THREE.MeshStandardMaterial({ map: burst, roughness: 0.5 });
-    for (const side of [-1, 1]) {
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(R, 48), sideMat);
-      disc.position.x = side * (W / 2 + 0.01);
-      disc.rotation.y = (side * Math.PI) / 2;
-      this.drum.add(disc);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.09, 12, 72), gold);
-      rim.position.x = side * (W / 2);
-      rim.rotation.y = Math.PI / 2;
-      this.drum.add(rim);
-    }
-    this.group.add(this.drum);
 
-    // Static frame
+    // The sides: a sunburst of wedges round a hub, and a gold rim.
+    const wedge = [paint(0x1a4ff0, 0.35), paint(0xffce1a, 0.35)];
+    for (const side of [-1, 1]) {
+      const face = new THREE.Group();
+      face.rotation.y = (side * Math.PI) / 2;
+      face.position.x = side * (W / 2 + 0.01);
+      for (let i = 0; i < N; i++) face.add(part(new THREE.RingGeometry(0.75, R - 0.04, 5, 3, i * STEP, STEP), wedge[i % 2]));
+      face.add(part(turned([[0.0, 0.2], [0.45, 0.19], [0.7, 0.12], [0.8, 0.02], [0.8, 0]], 40, 20).rotateX(Math.PI / 2), navy));
+      face.add(part(new THREE.TorusGeometry(0.8, 0.05, 8, 48), gold), part(new THREE.TorusGeometry(R - 0.02, 0.1, 12, 80), gold));
+      drum.add(face);
+    }
+    this.drum.add(melt(drum).group);
+
+    // The bulbs sit on the rims, in step with each other.
+    const bulbs: Light[] = [];
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < BULBS; i++) {
+        const a = (i / BULBS) * Math.PI * 2;
+        bulbs.push({ position: [side * (W / 2 + 0.13), Math.sin(a) * (R - 0.02), Math.cos(a) * (R - 0.02)], color: 0xffd23a, size: 0.42, phase: (i % 4) / 4 });
+      }
+    }
+    this.lights = new Lights(bulbs);
+    this.drum.add(this.lights.points);
+
+    // The frame it turns in.
+    const still = new THREE.Group();
     const floor = -(R + 1.1);
     for (const side of [-1, 1]) {
       const x = side * (W / 2 + 0.45);
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.3, R + 1.1, 0.7), dark);
-      leg.position.set(x, floor / 2, 0);
-      this.group.add(leg);
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.34, 24), gold);
-      hub.rotation.z = Math.PI / 2;
-      hub.position.x = x;
-      this.group.add(hub);
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, APOTHEM), dark);
-      arm.position.set(x, 0, APOTHEM / 2 + 0.1);
-      this.group.add(arm);
-      const pointer = new THREE.Mesh(
-        new THREE.ConeGeometry(0.2, 0.55, 4),
-        new THREE.MeshStandardMaterial({ color: 0xff2d2d, roughness: 0.3, emissive: 0x7a0000 }),
-      );
-      pointer.rotation.z = (side * Math.PI) / 2;
-      pointer.position.set(side * (W / 2 + 0.22), 0, APOTHEM + 0.1);
-      this.group.add(pointer);
-      this.pointers.push(pointer);
+      // Two legs that meet at the hub.
+      for (const lean of [-1, 1]) {
+        const leg = part(box(0.26, R + 1.25, 0.34, 0.06, 2), navy, x, floor / 2, lean * 0.62);
+        leg.rotation.x = lean * -0.3;
+        still.add(leg);
+      }
+      const hub = part(turned([[0.0, 0.26], [0.2, 0.25], [0.36, 0.16], [0.4, 0], [0.4, -0.16]], 32, 20), gold, x, 0, 0);
+      hub.rotation.z = -side * Math.PI / 2;
+      still.add(hub);
+      still.add(part(box(0.14, 0.14, APOTHEM, 0.04, 2), gold, x, 0, APOTHEM / 2 + 0.1));
     }
-    const base = new THREE.Mesh(new THREE.BoxGeometry(W + 2.2, 0.3, 3.4), dark);
-    base.position.y = floor;
-    this.group.add(base);
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(W + 2.3, 0.08, 3.5), gold);
-    trim.position.y = floor + 0.16;
-    this.group.add(trim);
+    still.add(part(box(W + 1.9, 0.12, 2.9, 0.05, 2), gold, 0, floor + 0.02, 0));
+    still.add(part(box(W + 1.7, 0.24, 2.7, 0.08, 3), navy, 0, floor + 0.06, 0));
 
+    // Both pointers flick over the pegs together.
+    const red = paint(0xff1f2c, 0.2);
+    const tips = new THREE.Group();
+    for (const side of [-1, 1]) {
+      const tip = part(new THREE.ConeGeometry(0.2, 0.58, 24), red, side * (W / 2 + 0.3), 0, 0);
+      tip.rotation.z = (side * Math.PI) / 2;
+      tips.add(tip, part(ball(0.12, 16), gold, side * (W / 2 + 0.6), 0, 0));
+    }
+    this.pointers.position.z = APOTHEM + 0.14;
+    this.pointers.add(melt(tips).group);
+
+    this.group.add(this.drum, melt(still).group, this.pointers);
     this.drum.rotation.x = this.angle;
+  }
+
+  /** The height of the picture, in pixels: the bulbs are sized by it. */
+  resize(pixels: number): void {
+    this.lights.resize(pixels);
+  }
+
+  /** Whether anything on the wheel is still moving, and so needs drawing again. */
+  lively(now: number): boolean {
+    return this.spinning || this.flick > 0 || now - this.landed < FLASH + 0.1;
+  }
+
+  /** Puts out the number lit by the last spin. */
+  unlight(): void {
+    this.landed = -Infinity;
+    STUDIO.uPick.value = -1;
   }
 
   get spinning(): boolean {
@@ -176,6 +208,7 @@ export class Wheel {
         done,
       };
       this.lastIndex = Math.round(this.angle / STEP);
+      this.unlight();
     });
   }
 
@@ -203,12 +236,23 @@ export class Wheel {
         if (after >= SETTLE) {
           this.spinState = null;
           this.angle = rest % (Math.PI * 2);
+          this.landed = now;
+          STUDIO.uPick.value = this.index();
           s.done(this.value());
         }
       }
     }
     this.flick = Math.max(0, this.flick - dt * 9);
-    this.pointers.forEach((p) => (p.rotation.x = this.flick * 0.5));
+    this.pointers.rotation.x = this.flick * 0.5;
     this.drum.rotation.x = this.angle;
+
+    // The light runs round the bulbs while the wheel spins; the number it lands on glows
+    // up with a few slow beats, then stays lit. With reduced motion it simply lights up.
+    const since = now - this.landed;
+    const beat = !this.calm.matches && since < FLASH ? 0.5 - 0.5 * Math.cos((since / FLASH) * Math.PI * 7) : 1;
+    STUDIO.uPulse.value = 0.15 + 0.85 * beat;
+    this.lights.time.value = now % 1000;
+    this.lights.run.value = this.spinState && !this.calm.matches ? 1 : 0;
+    this.lights.boost.value = since < FLASH ? 0.7 + 0.6 * beat : 1;
   }
 }
