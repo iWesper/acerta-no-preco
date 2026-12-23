@@ -511,8 +511,14 @@ function titleView(line?: 'edition' | 'occasion'): string {
     </div>`;
 }
 
+/** The name in the credit that links to its author's site, in a new tab so the show keeps running. */
+const AUTHOR = { name: 'Luís Costa', url: 'https://luiscosta.dev' };
+
 /** The RH+ credit at the foot of the title and end screens; `showCredit` in config.ts turns it off. */
-const credit = (): string => (SETTINGS.showCredit ? `<p class="credit">${T.credit}</p>` : '');
+const credit = (): string =>
+  SETTINGS.showCredit
+    ? `<p class="credit">${T.credit.replace(AUTHOR.name, `<a href="${AUTHOR.url}" target="_blank" rel="noopener">${AUTHOR.name}</a>`)}</p>`
+    : '';
 
 function roundView(): string {
   const r = state.round;
@@ -1099,6 +1105,8 @@ document.addEventListener('mousedown', (e) => {
 window.addEventListener('keydown', (e) => {
   // While Personalizar is open, keys belong to it.
   if (setup?.isOpen) return;
+  // Enter on a focused link opens the link; it doesn't also advance the show.
+  if (e.key === 'Enter' && e.target instanceof HTMLAnchorElement) return;
   sfx.unlock();
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
     e.preventDefault();

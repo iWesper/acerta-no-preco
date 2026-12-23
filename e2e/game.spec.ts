@@ -46,6 +46,24 @@ test('title screen shows the game, the credit and the version', async ({ page })
   expect(errors).toEqual([]);
 });
 
+test('the credit links to who made the game, and Enter on it does not start the show', async ({ page, context }) => {
+  await context.route(/luiscosta\.dev/, (route) => route.fulfill({ body: '' }));
+  await page.goto('/');
+  const link = page.getByRole('link', { name: 'Luís Costa' });
+  await expect(link).toHaveAttribute('href', 'https://luiscosta.dev');
+  await expect(link).toHaveAttribute('target', '_blank');
+
+  await link.focus();
+  const opened = context.waitForEvent('page');
+  await page.keyboard.press('Enter');
+  await opened;
+  // Starting the show takes the title screen away within half a second; give it a second.
+  await page.waitForTimeout(1000);
+  // Still on the title screen: the key opened the link and nothing else.
+  await expect(button(page, /^Começar/)).toBeVisible();
+  await expect(page.locator('#entry-label')).toBeHidden();
+});
+
 test('a round goes from the call to the winner @core', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/');
